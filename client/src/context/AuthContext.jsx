@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { supabase, supabaseConfigError } from '../services/supabaseClient';
+import { isNativePlatform, OAUTH_REDIRECT_URL } from '../utils/capacitorBridge';
 import { toast } from 'react-hot-toast';
 
 const AuthContext = createContext();
@@ -93,10 +96,52 @@ export const AuthProvider = ({ children }) => {
 
         subscription = data.subscription;
 
+        let urlListenerHandle;
+        if (isNativePlatform() && supabase) {
+            CapApp.addListener('appUrlOpen', async ({ url }) => {
+                if (!url || !url.startsWith(OAUTH_REDIRECT_URL)) return;
+
+                try {
+                    await Browser.close();
+                } catch {
+                    // Browser may already be dismissed by the user
+                }
+
+                try {
+                    const parsed = new URL(url);
+                    const code = parsed.searchParams.get('code');
+                    if (code) {
+                        const { error } = await supabase.auth.exchangeCodeForSession(code);
+                        if (error) throw error;
+                        toast.success('Signed in with Google!');
+                        return;
+                    }
+
+                    const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+                    const accessToken = hashParams.get('access_token');
+                    const refreshToken = hashParams.get('refresh_token');
+                    if (accessToken && refreshToken) {
+                        const { error } = await supabase.auth.setSession({
+                            access_token: accessToken,
+                            refresh_token: refreshToken,
+                        });
+                        if (error) throw error;
+                        toast.success('Signed in with Google!');
+                    }
+                } catch (err) {
+                    console.error('Native OAuth callback failed:', err);
+                    toast.error(err?.message || 'Unable to complete Google sign-in.');
+                }
+            }).then((handle) => {
+                urlListenerHandle = handle;
+            }).catch(() => {});
+        }
+
         return () => {
             isMounted = false;
             window.clearTimeout(timeoutId);
             subscription?.unsubscribe();
+            urlListenerHandle?.remove?.();
         };
     }, []);
 
@@ -164,6 +209,25 @@ export const AuthProvider = ({ children }) => {
             const safePath = typeof redirectPath === 'string' && redirectPath.startsWith('/') && !redirectPath.startsWith('//')
                 ? redirectPath
                 : '/dashboard';
+
+            if (isNativePlatform()) {
+                const { data, error } = await client.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: {
+                        redirectTo: OAUTH_REDIRECT_URL,
+                        skipBrowserRedirect: true,
+                    }
+                });
+                if (error) {
+                    toast.error(error.message);
+                    throw error;
+                }
+                if (data?.url) {
+                    await Browser.open({ url: data.url, toolbarColor: '#F7F8FA' });
+                }
+                return;
+            }
+
             const { error } = await client.auth.signInWithOAuth({
                 provider: 'google',
                 options: {

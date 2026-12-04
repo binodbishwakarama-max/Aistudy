@@ -16,6 +16,17 @@ import { useStudy } from '../context/StudyContext';
 import ProgressiveLoader from './ui/ProgressiveLoader';
 import StudyTabs from './ui/StudyTabs';
 import Steps from './ui/Steps';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
+
+const normalizeDeckKey = (name = '') =>
+  String(name)
+    .replace(/\.[^.]+$/, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+
+const isReadmeFileName = (name = '') => /^(readme|read[-_]?me)(\.[^.]+)?$/i.test(String(name).trim());
 
 const MAX_GENERATION_CHARS = 25000;
 const MIN_NOTES_CHARS = 20;
@@ -44,11 +55,12 @@ const formatFileSize = (bytes) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const FileUpload = ({ initialDraft = null }) => {
+const FileUpload = ({ initialDraft = null, existingDecks = [], onDeckCreated }) => {
   const navigate = useNavigate();
   const {
     handleFileUploadAndGenerate,
     handleGenerate,
+    loadDeck,
     loading,
     uploadStage,
     flashcards,
@@ -69,6 +81,8 @@ const FileUpload = ({ initialDraft = null }) => {
   const [selectedFile, setSelectedFile] = useState(null);
   const [lastFailedPayload, setLastFailedPayload] = useState(null);
   const [recoverableNotes, setRecoverableNotes] = useState(null);
+  const [pendingConfirm, setPendingConfirm] = useState(null);
+  const [openingDuplicate, setOpeningDuplicate] = useState(false);
 
   useEffect(() => () => {
     if (navigateTimerRef.current) {
@@ -89,7 +103,7 @@ const FileUpload = ({ initialDraft = null }) => {
     navigateTimerRef.current = window.setTimeout(() => navigate('/flashcards'), 800);
   };
 
-  const processFile = async (file) => {
+  const runFileUpload = async (file) => {
     if (!file) return;
     setSelectedFile({ name: file.name, size: file.size });
     setRecoverableNotes(null);
@@ -98,6 +112,7 @@ const FileUpload = ({ initialDraft = null }) => {
 
     const result = await handleFileUploadAndGenerate(file);
     if (result?.ok) {
+      onDeckCreated?.();
       scheduleStudyRedirect(result.cardCount);
       return;
     }
@@ -108,6 +123,53 @@ const FileUpload = ({ initialDraft = null }) => {
         text: result.extractedText,
         title: result.title || file.name.replace(/\.[^.]+$/, ''),
       });
+    }
+  };
+
+  const processFile = async (file, { skipGuards = false } = {}) => {
+    if (!file) return;
+
+    if (!skipGuards) {
+      if (isReadmeFileName(file.name)) {
+        setPendingConfirm({ type: 'readme', file });
+        return;
+      }
+
+      const incomingKey = normalizeDeckKey(file.name);
+      const duplicateDeck = existingDecks.find((deck) => normalizeDeckKey(deck.title) === incomingKey);
+      if (duplicateDeck) {
+        setPendingConfirm({ type: 'duplicate', file, existingDeck: duplicateDeck });
+        return;
+      }
+    }
+
+    await runFileUpload(file);
+  };
+
+  const handleConfirmPending = async () => {
+    if (!pendingConfirm?.file) return;
+    const { type, file } = pendingConfirm;
+    setPendingConfirm(null);
+    if (type === 'readme') {
+      const incomingKey = normalizeDeckKey(file.name);
+      const duplicateDeck = existingDecks.find((deck) => normalizeDeckKey(deck.title) === incomingKey);
+      if (duplicateDeck) {
+        setPendingConfirm({ type: 'duplicate', file, existingDeck: duplicateDeck });
+        return;
+      }
+    }
+    await runFileUpload(file);
+  };
+
+  const handleOpenExistingDeck = async () => {
+    if (!pendingConfirm?.existingDeck?.id) return;
+    setOpeningDuplicate(true);
+    try {
+      await loadDeck(pendingConfirm.existingDeck.id);
+      setPendingConfirm(null);
+      navigate('/flashcards');
+    } finally {
+      setOpeningDuplicate(false);
     }
   };
 
@@ -125,6 +187,7 @@ const FileUpload = ({ initialDraft = null }) => {
 
     const result = await handleGenerate(trimmed, resolvedTitle);
     if (result?.ok) {
+      onDeckCreated?.();
       scheduleStudyRedirect(result.cardCount);
       return;
     }
@@ -147,6 +210,7 @@ const FileUpload = ({ initialDraft = null }) => {
 
     const result = await handleGenerate(sample.text, sample.title);
     if (result?.ok) {
+      onDeckCreated?.();
       scheduleStudyRedirect(result.cardCount);
       return;
     }
@@ -211,7 +275,7 @@ const FileUpload = ({ initialDraft = null }) => {
   ];
 
   return (
-    <div className="w-full">
+    <div className="w-full min-w-0 max-w-full">
       {/* Live 3-step student progression bar */}
       <div className="border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3.5 sm:px-8 sm:py-4">
         <Steps
@@ -223,7 +287,7 @@ const FileUpload = ({ initialDraft = null }) => {
       </div>
 
       {/* Accessible Tab Headers (roving focus + Arrow keys) */}
-      <div className="px-4 pt-3 sm:px-8">
+      <div className="min-w-0 px-4 pt-3 sm:px-8">
         <StudyTabs
           tabs={inputTabs}
           value={activeTab}
@@ -232,17 +296,17 @@ const FileUpload = ({ initialDraft = null }) => {
         />
       </div>
 
-      <div className="p-4 sm:p-8">
+      <div className="min-w-0 p-4 sm:p-8">
         {/* Honest upfront expectation strip before long generation */}
         {!isProcessing && !isReady && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
-            <span className="flex items-center gap-2">
-              <Clock size={14} className="flex-shrink-0 text-[var(--text-muted)]" />
-              <span>
+          <div className="mb-5 flex min-w-0 max-w-full flex-col gap-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <span className="flex min-w-0 items-start gap-2 sm:items-center">
+              <Clock size={14} className="mt-0.5 flex-shrink-0 text-[var(--text-muted)] sm:mt-0" />
+              <span className="min-w-0 break-words">
                 Generates ~15 flashcards in 10–25s using up to 25,000 characters.
               </span>
             </span>
-            <span className="text-[var(--text-muted)]">
+            <span className="min-w-0 break-words text-[var(--text-muted)]">
               Text-based PDFs, .txt &amp; .md up to 20MB (no OCR on scanned image PDFs).
             </span>
           </div>
@@ -327,7 +391,7 @@ const FileUpload = ({ initialDraft = null }) => {
                 role="button"
                 tabIndex={0}
                 aria-label="Choose a PDF, TXT, or Markdown file to upload"
-                className={`flex min-h-[220px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed p-8 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-primary)] ${
+                className={`flex min-h-[200px] w-full min-w-0 max-w-full cursor-pointer flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed p-5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-primary)] sm:min-h-[220px] sm:p-8 ${
                   isDragging
                     ? 'border-[var(--text-primary)] bg-[var(--bg-base)]'
                     : 'border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
@@ -360,7 +424,7 @@ const FileUpload = ({ initialDraft = null }) => {
                   type="file"
                   className="sr-only"
                   aria-label="Upload PDF, TXT, or Markdown file"
-                  accept=".pdf,.txt,.md"
+                  accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
                   onChange={(e) => {
                     const picked = e.target.files?.[0];
                     e.target.value = '';
@@ -372,21 +436,27 @@ const FileUpload = ({ initialDraft = null }) => {
                   <Upload size={18} />
                 </div>
 
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                  Choose a PDF, TXT, or Markdown file
+                <h3 className="break-words text-sm font-bold text-[var(--text-primary)]">
+                  <span className="md:hidden">Upload study file</span>
+                  <span className="hidden md:inline">Choose a PDF, TXT, or Markdown file</span>
                 </h3>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Drag and drop here, click to browse, or press Enter (up to 20MB)
+                <p className="mt-1 break-words text-xs text-[var(--text-muted)]">
+                  <span className="md:hidden">
+                    Tap to choose a PDF, TXT, or Markdown file (up to 20MB)
+                  </span>
+                  <span className="hidden md:inline">
+                    Drag and drop here, click to browse, or press Enter (up to 20MB)
+                  </span>
                 </p>
 
                 {selectedFile && (
-                  <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1 text-xs text-[var(--text-secondary)]">
-                    <FileText size={13} />
-                    <span className="max-w-[220px] truncate font-medium text-[var(--text-primary)]">
+                  <div className="mt-4 inline-flex max-w-full min-w-0 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1 text-xs text-[var(--text-secondary)]">
+                    <FileText size={13} className="flex-shrink-0" />
+                    <span className="min-w-0 max-w-full truncate font-medium text-[var(--text-primary)]">
                       {selectedFile.name}
                     </span>
                     {selectedFile.size > 0 && (
-                      <span className="text-[var(--text-muted)]">
+                      <span className="flex-shrink-0 text-[var(--text-muted)]">
                         {formatFileSize(selectedFile.size)}
                       </span>
                     )}
@@ -427,7 +497,7 @@ const FileUpload = ({ initialDraft = null }) => {
                   onChange={(e) => setDeckTitle(e.target.value)}
                   placeholder="e.g. Operating Systems — Deadlocks & Memory"
                   maxLength={120}
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--text-primary)] focus:bg-[var(--bg-elevated)]"
+                  className="w-full min-w-0 max-w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-base text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--text-primary)] focus:bg-[var(--bg-elevated)] sm:text-sm"
                 />
               </div>
 
@@ -455,7 +525,7 @@ const FileUpload = ({ initialDraft = null }) => {
                   onChange={(e) => setPastedText(e.target.value)}
                   placeholder="Paste your lecture notes, chapter summary, syllabus outline, or key concepts here..."
                   rows={8}
-                  className="w-full rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-xs font-mono leading-relaxed text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--text-primary)] focus:bg-[var(--bg-elevated)]"
+                  className="w-full min-w-0 max-w-full rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 font-mono text-base leading-relaxed text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--text-primary)] focus:bg-[var(--bg-elevated)] sm:text-xs"
                 />
 
                 {isTooShort && (
@@ -491,17 +561,17 @@ const FileUpload = ({ initialDraft = null }) => {
 
         {/* Clean Sample Selector */}
         {!isProcessing && !isReady && (
-          <div className="mt-6 border-t border-[var(--border)] pt-5">
+          <div className="mt-6 min-w-0 border-t border-[var(--border)] pt-5">
             <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Or try a ready-made sample topic:
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               {SAMPLE_NOTES.map((sample) => (
                 <button
                   key={sample.title}
                   type="button"
                   onClick={() => loadSample(sample)}
-                  className="min-h-[44px] rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-left text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  className="min-h-[44px] w-full min-w-0 max-w-full whitespace-normal break-words rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-left text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] sm:w-auto"
                 >
                   {sample.category} — {sample.title.split(':')[0]}
                 </button>
@@ -556,6 +626,46 @@ const FileUpload = ({ initialDraft = null }) => {
           </Motion.div>
         )}
       </div>
+
+      <Modal
+        open={Boolean(pendingConfirm)}
+        onClose={() => !openingDuplicate && setPendingConfirm(null)}
+        title={pendingConfirm?.type === 'readme' ? 'Generate from README file?' : 'File already in your library'}
+        description={
+          pendingConfirm?.type === 'readme'
+            ? `“${pendingConfirm?.file?.name}” looks like a README file rather than course notes. Do you still want to turn it into flashcards?`
+            : `You already have a deck named “${pendingConfirm?.existingDeck?.title}”. You can open your existing deck instead of creating a duplicate.`
+        }
+      >
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-end">
+          {pendingConfirm?.type === 'duplicate' && (
+            <Button
+              variant="primary"
+              className="w-full justify-center sm:w-auto"
+              loading={openingDuplicate}
+              onClick={handleOpenExistingDeck}
+            >
+              Open existing deck
+            </Button>
+          )}
+          <Button
+            variant={pendingConfirm?.type === 'readme' ? 'primary' : 'secondary'}
+            className="w-full justify-center sm:w-auto"
+            disabled={openingDuplicate}
+            onClick={handleConfirmPending}
+          >
+            {pendingConfirm?.type === 'readme' ? 'Create deck anyway' : 'Upload copy anyway'}
+          </Button>
+          <Button
+            variant="ghost"
+            className="w-full justify-center sm:w-auto"
+            disabled={openingDuplicate}
+            onClick={() => setPendingConfirm(null)}
+          >
+            Cancel
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 };

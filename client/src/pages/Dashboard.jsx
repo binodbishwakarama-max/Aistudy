@@ -227,16 +227,16 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+    <div className="min-w-0 max-w-full space-y-8 overflow-x-hidden">
+      <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <p className="text-sm text-[var(--text-muted)]">{getGreeting()}</p>
-          <h1 className="font-heading mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
+          <h1 className="font-heading mt-1 break-words text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
             {userName}
           </h1>
         </div>
 
-        <div className="relative w-full sm:max-w-md">
+        <div className="relative w-full min-w-0 sm:max-w-md">
           <label htmlFor="dashboard-concept-search" className="sr-only">
             Search concepts across your saved decks
           </label>
@@ -246,7 +246,7 @@ const Dashboard = () => {
           <input
             id="dashboard-concept-search"
             type="text"
-            className="h-12 w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] pl-11 pr-11 text-sm text-[var(--text-primary)] shadow-[var(--shadow-soft)] transition-shadow focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-glow)]"
+            className="h-12 w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] pl-11 pr-11 text-base text-[var(--text-primary)] shadow-[var(--shadow-soft)] transition-shadow focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-glow)] sm:text-sm"
             placeholder="Search concepts across your decks…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -346,16 +346,16 @@ const Dashboard = () => {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-soft)] sm:p-8"
+        className="min-w-0 max-w-full rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)] sm:p-8"
       >
         <p className="kicker">Up next</p>
         {dueSummary.dueCount > 0 && continueDeck ? (
           <>
-            <h2 className="font-heading mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 className="font-heading mt-2 break-words text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
               {dueSummary.dueCount} card{dueSummary.dueCount === 1 ? '' : 's'} due · review &ldquo;
               {continueDeck.title}&rdquo;
             </h2>
-            <p className="mt-2 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">
+            <p className="mt-2 max-w-xl break-words text-sm leading-7 text-[var(--text-secondary)]">
               {dueSummary.dueTomorrow > 0
                 ? `${dueSummary.dueTomorrow} more scheduled for tomorrow.`
                 : 'Finish due cards now to stay ahead of tomorrow’s review queue.'}
@@ -363,10 +363,10 @@ const Dashboard = () => {
           </>
         ) : continueDeck ? (
           <>
-            <h2 className="font-heading mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 className="font-heading mt-2 break-words text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
               Continue &ldquo;{continueDeck.title}&rdquo;
             </h2>
-            <p className="mt-2 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">
+            <p className="mt-2 max-w-xl break-words text-sm leading-7 text-[var(--text-secondary)]">
               {dueWarning
                 ? 'Due counts could not be refreshed, but your saved decks are ready.'
                 : continueDeck.created_at
@@ -376,7 +376,7 @@ const Dashboard = () => {
           </>
         ) : (
           <>
-            <h2 className="font-heading mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 className="font-heading mt-2 break-words text-2xl font-bold tracking-tight sm:text-3xl">
               Start a study session
             </h2>
             <p className="mt-2 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">
@@ -385,11 +385,11 @@ const Dashboard = () => {
           </>
         )}
 
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <div className="mt-6 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap">
           {continueDeck && (
             <Button
               size="lg"
-              className="w-full sm:w-auto"
+              className="w-full max-w-full justify-center whitespace-normal text-center sm:w-auto"
               loading={openingDeckId === continueDeck.id}
               rightIcon={ArrowRight}
               onClick={() => openSession(continueDeck.id)}
@@ -399,7 +399,7 @@ const Dashboard = () => {
           )}
           <Button
             size="lg"
-            className="w-full sm:w-auto"
+            className="w-full max-w-full justify-center sm:w-auto"
             variant="secondary"
             leftIcon={Upload}
             onClick={() => navigate('/upload')}
@@ -408,7 +408,7 @@ const Dashboard = () => {
           </Button>
           <Button
             size="lg"
-            className="w-full sm:w-auto"
+            className="w-full max-w-full justify-center sm:w-auto"
             variant="ghost"
             leftIcon={BookOpen}
             onClick={() => navigate('/study')}
@@ -421,20 +421,20 @@ const Dashboard = () => {
         {dueDecks.length > 0 && (
           <div className="mt-6 border-t border-[var(--border)] pt-5">
             <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <Clock size={13} />
+              <Clock size={13} className="flex-shrink-0" />
               <span>
                 Due Across {dueDecks.length} Deck{dueDecks.length === 1 ? '' : 's'}
               </span>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {dueDecks.slice(0, 6).map((deck) => (
                 <button
                   key={deck.deckId}
                   type="button"
                   onClick={() => openSession(deck.deckId)}
-                  className="flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-left text-xs transition-colors hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]"
+                  className="flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-left text-xs transition-colors hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]"
                 >
-                  <span className="truncate font-medium text-[var(--text-primary)]">
+                  <span className="min-w-0 flex-1 truncate font-medium text-[var(--text-primary)]">
                     {deck.title}
                   </span>
                   <span className="flex-shrink-0 rounded-full bg-[var(--accent)]/10 px-2 py-0.5 font-mono font-semibold text-[var(--accent)]">
@@ -447,8 +447,8 @@ const Dashboard = () => {
         )}
       </Motion.section>
 
-      <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-        <section className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-soft)]">
+      <div className="grid min-w-0 gap-8 lg:grid-cols-[0.9fr_1.1fr]">
+        <section className="min-w-0 max-w-full rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)] sm:p-6">
           <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Library Overview
           </p>
@@ -480,11 +480,11 @@ const Dashboard = () => {
           </Button>
         </section>
 
-        <section>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-heading text-xl font-bold tracking-tight">Recent decks</h2>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/study')}>
-              All decks ({history.length})
+        <section className="min-w-0 max-w-full">
+          <div className="mb-4 flex min-w-0 items-center justify-between gap-2">
+            <h2 className="font-heading min-w-0 truncate text-xl font-bold tracking-tight">Recent decks</h2>
+            <Button variant="ghost" size="sm" className="flex-shrink-0 px-2.5" onClick={() => navigate('/study')}>
+              View all ({history.length})
             </Button>
           </div>
           <div className="space-y-2">
@@ -495,13 +495,13 @@ const Dashboard = () => {
                   key={session.id}
                   type="button"
                   onClick={() => openSession(session.id)}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-4 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)]"
+                  className="flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)] sm:px-5 sm:py-4"
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-semibold">{session.title}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="min-w-0 max-w-full break-words font-semibold [overflow-wrap:anywhere]">{session.title}</span>
                       {dueInDeck > 0 && (
-                        <span className="rounded-full bg-[var(--accent)]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                        <span className="flex-shrink-0 rounded-full bg-[var(--accent)]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
                           {dueInDeck} due
                         </span>
                       )}

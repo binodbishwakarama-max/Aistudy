@@ -55,32 +55,35 @@ const UploadPage = () => {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 pb-12">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 overflow-x-hidden pb-6 sm:space-y-8 sm:pb-12">
       {/* Header */}
       <Motion.header
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
+        className="min-w-0 max-w-full"
       >
-        <h1 className="font-heading text-3xl font-bold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+        <h1 className="font-heading break-words text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-4xl">
           Create Study Deck
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+        <p className="mt-2 break-words text-sm leading-relaxed text-[var(--text-secondary)]">
           Upload lecture slides, textbook chapters, or pasted notes to build flashcards, quizzes, and due review schedules.
         </p>
       </Motion.header>
 
       {/* Main Grid */}
-      <div className="grid gap-8 xl:grid-cols-[1.25fr_0.75fr]">
+      <div className="grid min-w-0 gap-6 sm:gap-8 xl:grid-cols-[1.25fr_0.75fr]">
         {/* Upload & Paste Card */}
         <Motion.section
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.04 }}
-          className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-soft)]"
+          className="w-full min-w-0 max-w-full rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-soft)]"
         >
           <FileUpload
             key={initialDraft?.title || initialDraft?.sourceLabel || 'default'}
             initialDraft={initialDraft}
+            existingDecks={history}
+            onDeckCreated={fetchHistory}
           />
         </Motion.section>
 
@@ -89,37 +92,37 @@ const UploadPage = () => {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.08 }}
-          className="space-y-6"
+          className="w-full min-w-0 max-w-full space-y-6"
         >
           {/* How It Works Card */}
-          <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-soft)]">
+          <div className="w-full min-w-0 max-w-full rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)] sm:p-6">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               What Happens Next
             </h2>
             <ol className="mt-4 space-y-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-              <li className="flex items-start gap-2.5">
-                <span className="font-mono font-bold text-[var(--text-primary)]">1.</span>
-                <span>Text-based PDF, TXT, or Markdown notes are extracted (up to 25,000 characters per deck).</span>
+              <li className="flex min-w-0 items-start gap-2.5">
+                <span className="flex-shrink-0 font-mono font-bold text-[var(--text-primary)]">1.</span>
+                <span className="min-w-0 flex-1 break-words">Text-based PDF, TXT, or Markdown notes are extracted (up to 25,000 characters per deck).</span>
               </li>
-              <li className="flex items-start gap-2.5">
-                <span className="font-mono font-bold text-[var(--text-primary)]">2.</span>
-                <span>Around 15 question-answer flashcards with explanations are drafted and saved to your library.</span>
+              <li className="flex min-w-0 items-start gap-2.5">
+                <span className="flex-shrink-0 font-mono font-bold text-[var(--text-primary)]">2.</span>
+                <span className="min-w-0 flex-1 break-words">Around 15 question-answer flashcards with explanations are drafted and saved to your library.</span>
               </li>
-              <li className="flex items-start gap-2.5">
-                <span className="font-mono font-bold text-[var(--text-primary)]">3.</span>
-                <span>Inside Study mode you can review flashcards, generate a 15-question quiz, or ask the AI tutor.</span>
+              <li className="flex min-w-0 items-start gap-2.5">
+                <span className="flex-shrink-0 font-mono font-bold text-[var(--text-primary)]">3.</span>
+                <span className="min-w-0 flex-1 break-words">Inside Study mode you can review flashcards, generate a 15-question quiz, or ask the AI tutor.</span>
               </li>
             </ol>
 
             {text && (
-              <div className="mt-6 border-t border-[var(--border)] pt-4">
+              <div className="mt-6 min-w-0 max-w-full border-t border-[var(--border)] pt-4">
                 {activeDeckTitle && (
-                  <p className="mb-2 truncate text-xs text-[var(--text-muted)]">
+                  <p className="mb-2 break-words text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]">
                     Active: <span className="font-medium text-[var(--text-primary)]">{activeDeckTitle}</span>
                   </p>
                 )}
                 <Button
-                  className="w-full justify-center"
+                  className="w-full max-w-full justify-center whitespace-normal text-center"
                   rightIcon={ArrowRight}
                   onClick={() => navigate('/flashcards')}
                 >
@@ -131,15 +134,15 @@ const UploadPage = () => {
 
           {/* Recent Decks Library */}
           {historyError ? (
-            <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)]">
-              <div className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)]">
+            <div className="w-full min-w-0 max-w-full rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)]">
+              <div className="flex min-w-0 items-start gap-2.5 text-xs text-[var(--text-secondary)]">
                 <AlertCircle size={15} className="mt-0.5 flex-shrink-0 text-[var(--warning)]" />
-                <div className="flex-1 space-y-2">
+                <div className="min-w-0 flex-1 space-y-2 break-words">
                   <p>{historyError}</p>
                   <button
                     type="button"
                     onClick={fetchHistory}
-                    className="inline-flex items-center gap-1 font-semibold text-[var(--text-primary)] underline"
+                    className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-[var(--text-primary)] underline"
                   >
                     <RotateCcw size={12} />
                     <span>Retry loading decks</span>
@@ -148,33 +151,38 @@ const UploadPage = () => {
               </div>
             </div>
           ) : history.length > 0 ? (
-            <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-soft)]">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <BookOpen size={14} className="text-[var(--text-muted)]" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="w-full min-w-0 max-w-full rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)] sm:p-6">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <BookOpen size={14} className="flex-shrink-0 text-[var(--text-muted)]" />
+                  <h2 className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Recent Decks
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate('/study')}
-                  className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="inline-flex min-h-[44px] flex-shrink-0 items-center px-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   View all
                 </button>
               </div>
 
-              <div className="mt-4 space-y-2">
+              <div className="mt-3 space-y-2">
                 {history.slice(0, 4).map((session) => (
                   <button
                     key={session.id}
                     type="button"
                     onClick={() => openSession(session.id)}
-                    className="flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left text-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]"
+                    className="flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left text-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]"
                   >
-                    <span className="truncate font-medium text-[var(--text-primary)]">
-                      {session.title}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-[var(--text-primary)]">
+                        {session.title}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
+                        {session.card_count ?? session.flashcards?.length ?? 0} cards
+                      </span>
                     </span>
                     <ArrowRight size={13} className="flex-shrink-0 text-[var(--text-muted)]" />
                   </button>

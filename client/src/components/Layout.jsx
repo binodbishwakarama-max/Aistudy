@@ -71,39 +71,12 @@ const MobileBottomNav = ({ items, onOpenMenu, showMore = true }) => {
           aria-label="Open menu"
         >
           <Menu size={20} />
-          <span>More</span>
+          <span>Menu</span>
         </button>
       ) : null}
     </nav>
   );
 };
-
-const MobileWorkspaceHeader = ({ onOpenMenu, onOpenSearch }) => (
-  <header className="mobile-workspace-header xl:hidden">
-    <div className="mobile-workspace-header__inner">
-      <button
-        type="button"
-        onClick={onOpenMenu}
-        className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] transition-mindflow hover:bg-[rgba(0,0,0,0.04)]"
-        aria-label="Open menu"
-      >
-        <Menu size={22} />
-      </button>
-      <Link to="/dashboard" className="flex min-w-0 flex-1 items-center justify-center gap-2">
-        <BrandMark />
-        <span className="truncate font-heading text-base font-bold tracking-tight">MindFlow</span>
-      </Link>
-      <button
-        type="button"
-        onClick={onOpenSearch}
-        className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] transition-mindflow hover:bg-[rgba(0,0,0,0.04)]"
-        aria-label="Search workspace"
-      >
-        <Search size={22} />
-      </button>
-    </div>
-  </header>
-);
 
 const workspaceNavItems = [
   { path: '/dashboard', label: 'Home', icon: LayoutDashboard, match: (p) => p === '/dashboard' },
@@ -121,9 +94,11 @@ const Layout = ({ children }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [workspaceQuery, setWorkspaceQuery] = useState('');
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const searchInputRef = useRef(null);
+  const [isMobileSearchPlaceholder, setIsMobileSearchPlaceholder] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const desktopSearchRef = useRef(null);
+  const searchBoxRef = useRef(null);
   const profileMenuRef = useRef(null);
 
   const isMarketing = marketingRoutes.has(location.pathname);
@@ -174,17 +149,17 @@ const Layout = ({ children }) => {
     if (target) {
       handleNavigation(target.path);
       setWorkspaceQuery('');
-      setMobileSearchOpen(false);
     }
   };
 
   useEffect(() => {
-    if (mobileSearchOpen && searchInputRef.current) {
-      const timer = setTimeout(() => searchInputRef.current?.focus(), 100);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [mobileSearchOpen]);
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileSearchPlaceholder(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -198,13 +173,16 @@ const Layout = ({ children }) => {
       if (event.key === 'Escape') {
         setMobileOpen(false);
         setProfileOpen(false);
-        setMobileSearchOpen(false);
+        setWorkspaceQuery('');
       }
     };
 
     const handleClickOutside = (event) => {
       if (profileOpen && profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
         setProfileOpen(false);
+      }
+      if (workspaceQuery && searchBoxRef.current && !searchBoxRef.current.contains(event.target)) {
+        setWorkspaceQuery('');
       }
     };
 
@@ -214,7 +192,7 @@ const Layout = ({ children }) => {
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [profileOpen, isPublic, isDemo]);
+  }, [profileOpen, workspaceQuery, isPublic, isDemo]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.visualViewport) return undefined;
@@ -356,26 +334,66 @@ const Layout = ({ children }) => {
           </aside>
 
           <div className="workspace-content">
-            <MobileWorkspaceHeader
-              onOpenMenu={() => setMobileOpen(true)}
-              onOpenSearch={() => setMobileSearchOpen(true)}
-            />
-
-            <header className="workspace-topbar hidden xl:flex">
+            <header className="workspace-topbar bg-white">
               <div className="workspace-topbar-inner">
-                <div className="workspace-topbar-search-row">
+                <div className="workspace-topbar-search-row relative" ref={searchBoxRef}>
                   <form onSubmit={handleSearchSubmit} className="workspace-search">
-                    <Search size={16} className="text-[var(--text-muted)]" />
+                    <Search size={16} className="flex-shrink-0 text-[var(--text-muted)]" />
                     <input
                       ref={desktopSearchRef}
                       value={workspaceQuery}
                       onChange={(event) => setWorkspaceQuery(event.target.value)}
-                      className="workspace-search-input"
+                      className="workspace-search-input text-sm sm:text-base"
                       aria-label="Quick navigation search"
-                      placeholder="Jump to Home, Study, Upload, DSU Hub, Progress..."
+                      placeholder={
+                        isMobileSearchPlaceholder
+                          ? 'Search workspace...'
+                          : 'Jump to Home, Study, Upload, DSU Hub, Progress...'
+                      }
                     />
-                    <kbd className="kbd-chip hidden flex-shrink-0 sm:inline-flex">⌘K</kbd>
+                    {workspaceQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceQuery('')}
+                        aria-label="Clear workspace search"
+                        className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        <X size={15} />
+                      </button>
+                    ) : null}
+                    <kbd className="kbd-chip hidden flex-shrink-0 md:inline-flex">⌘K</kbd>
                   </form>
+
+                  {workspaceQuery.trim() !== '' && (
+                    <div className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-[60] max-w-full rounded-[var(--radius-lg)] border border-[var(--border)] bg-white p-2 shadow-[var(--shadow-raised)]">
+                      {workspaceNavigation
+                        .filter((item) =>
+                          [item.label, item.description, ...(item.keywords || [])]
+                            .join(' ')
+                            .toLowerCase()
+                            .includes(workspaceQuery.trim().toLowerCase())
+                        )
+                        .map((item) => (
+                          <button
+                            key={item.path}
+                            type="button"
+                            onClick={() => {
+                              handleNavigation(item.path);
+                              setWorkspaceQuery('');
+                            }}
+                            className="flex min-h-[44px] w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-surface)]"
+                          >
+                            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--bg-strong)] text-[var(--accent)]">
+                              <item.icon size={16} />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">{item.label}</span>
+                              <span className="block truncate text-xs text-[var(--text-muted)]">{item.description}</span>
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="workspace-topbar-actions">
@@ -386,14 +404,14 @@ const Layout = ({ children }) => {
                       aria-expanded={profileOpen}
                       aria-haspopup="menu"
                       aria-label="Workspace account menu"
-                      className="workspace-profile-trigger"
+                      className="workspace-profile-trigger min-h-[44px] min-w-[44px]"
                     >
                       <span className="workspace-avatar workspace-avatar--small">{userInitials}</span>
                       <span className="hidden min-w-0 text-left md:block">
                         <span className="block truncate text-sm font-semibold">{userName}</span>
                         <span className="block truncate text-xs text-[var(--text-muted)]">{user?.email || 'Workspace'}</span>
                       </span>
-                      <ChevronDown size={16} className="text-[var(--text-muted)]" />
+                      <ChevronDown size={16} className="hidden text-[var(--text-muted)] sm:block" />
                     </button>
 
                     <AnimatePresence>
@@ -402,9 +420,9 @@ const Layout = ({ children }) => {
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: 8 }}
-                          className="absolute right-0 top-[calc(100%+0.75rem)] z-50 w-[min(18rem,calc(100vw-1rem))]"
+                          className="absolute right-0 top-[calc(100%+0.5rem)] z-[60] w-[min(18rem,calc(100vw-1.5rem))]"
                         >
-                          <Card className="p-4">
+                          <Card className="bg-white p-4 shadow-[var(--shadow-raised)]">
                             <div className="flex items-center gap-3">
                               <span className="workspace-avatar">{userInitials}</span>
                               <div className="min-w-0">
@@ -413,10 +431,10 @@ const Layout = ({ children }) => {
                               </div>
                             </div>
                             <div className="mt-4 space-y-1" role="menu">
-                              <button type="button" role="menuitem" onClick={() => handleNavigation('/settings')} className="workspace-dropdown-item">
+                              <button type="button" role="menuitem" onClick={() => handleNavigation('/settings')} className="workspace-dropdown-item min-h-[44px]">
                                 Open settings
                               </button>
-                              <button type="button" role="menuitem" onClick={handleLogout} className="workspace-dropdown-item text-[var(--danger)]">
+                              <button type="button" role="menuitem" onClick={handleLogout} className="workspace-dropdown-item min-h-[44px] text-[var(--danger)]">
                                 Log out
                               </button>
                             </div>
@@ -428,68 +446,6 @@ const Layout = ({ children }) => {
                 </div>
               </div>
             </header>
-
-            <AnimatePresence>
-              {mobileSearchOpen && (
-                <Motion.div
-                  initial={{ opacity: 0, y: -16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -16 }}
-                  className="fixed inset-0 z-[120] flex flex-col bg-[var(--bg-surface)] xl:hidden"
-                >
-                  <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-elevated)] p-4 pt-safe">
-                    <form onSubmit={handleSearchSubmit} className="workspace-search m-0 flex-1">
-                      <Search size={18} className="text-[var(--text-muted)]" />
-                      <input
-                        ref={searchInputRef}
-                        value={workspaceQuery}
-                        onChange={(event) => setWorkspaceQuery(event.target.value)}
-                        aria-label="Quick navigation search"
-                        className="workspace-search-input h-8 text-base"
-                        placeholder="Jump to Home, Study, Upload, DSU Hub..."
-                      />
-                    </form>
-                    <Button variant="ghost" size="icon" aria-label="Close navigation search" className="flex-shrink-0" onClick={() => setMobileSearchOpen(false)}>
-                      <X size={22} />
-                    </Button>
-                  </div>
-                  <div className="flex-1 overflow-y-auto p-4">
-                    <div className="kicker mb-3">Quick navigation</div>
-                    <div className="grid gap-2">
-                      {workspaceNavigation
-                        .filter((item) =>
-                          workspaceQuery
-                            ? [item.label, item.description, ...(item.keywords || [])]
-                                .join(' ')
-                                .toLowerCase()
-                                .includes(workspaceQuery.toLowerCase())
-                            : true,
-                        )
-                        .map((item) => (
-                          <button
-                            key={item.path}
-                            type="button"
-                            onClick={() => {
-                              handleNavigation(item.path);
-                              setMobileSearchOpen(false);
-                              setWorkspaceQuery('');
-                            }}
-                            className="flex items-center gap-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-left transition-colors hover:border-[var(--border-strong)]"
-                          >
-                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-strong)] text-[var(--accent)]">
-                              <item.icon size={20} />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-base font-semibold text-[var(--text-primary)]">{item.label}</div>
-                              <div className="truncate text-sm text-[var(--text-secondary)]">{item.description}</div>
-                            </div>
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-                </Motion.div>
-              )}
-            </AnimatePresence>
 
             <AnimatePresence>
               {mobileOpen && (
@@ -511,20 +467,28 @@ const Layout = ({ children }) => {
                     onClick={(event) => event.stopPropagation()}
                   >
                     <Card
-                      className="flex h-full flex-col overflow-y-auto rounded-none border-y-0 border-l-0 p-6 sm:rounded-r-[28px] sm:border sm:border-l-0"
-                      style={{ paddingBottom: 'calc(var(--bottom-nav-h) + var(--safe-area-bottom) + 1.5rem)' }}
+                      className="flex h-full flex-col overflow-y-auto rounded-none border-y-0 border-l-0 bg-white p-5 sm:rounded-r-[28px] sm:border sm:border-l-0 sm:p-6"
+                      style={{
+                        paddingTop: 'max(1.25rem, calc(var(--safe-area-top) + 0.75rem))',
+                        paddingBottom: 'calc(var(--bottom-nav-h) + var(--safe-area-bottom) + 1.5rem)',
+                      }}
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <BrandMark />
-                          <div>
-                            <div className="font-heading text-lg font-bold">MindFlow</div>
-                            <div className="text-sm text-[var(--text-muted)]">Study workspace</div>
+                          <div className="min-w-0">
+                            <div className="truncate font-heading text-lg font-bold">MindFlow</div>
+                            <div className="truncate text-sm text-[var(--text-muted)]">Study workspace</div>
                           </div>
                         </div>
-                        <Button variant="ghost" size="icon" onClick={closeOverlays} aria-label="Close menu">
-                          <X size={18} />
-                        </Button>
+                        <button
+                          type="button"
+                          onClick={closeOverlays}
+                          aria-label="Close menu"
+                          className="inline-flex h-11 w-11 min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:bg-[rgba(0,0,0,0.06)] active:scale-95"
+                        >
+                          <X size={20} />
+                        </button>
                       </div>
 
                       <div className="mt-6 space-y-1">

@@ -22,6 +22,7 @@ import { toast } from 'react-hot-toast';
 import { getSubject } from '../../data/dsuHubData';
 import { useAuth } from '../../context/AuthContext';
 import { buildAuthLink, savePendingStudyDraft } from '../../utils/authRedirect';
+import { isNativePlatform, openPdfAsset } from '../../utils/capacitorBridge';
 import StudyTabs from '../../components/ui/StudyTabs';
 import EmptyState from '../../components/ui/EmptyState';
 import Button from '../../components/ui/Button';
@@ -506,15 +507,32 @@ const SubjectPage = () => {
                         </div>
 
                         <div className="w-full pt-1 sm:w-auto sm:pt-0">
-                          <a
-                            href={resolveFileUrl(paper.fileUrl)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] sm:w-auto"
-                          >
-                            <ExternalLink size={13} />
-                            <span>View PDF Paper</span>
-                          </a>
+                          {isNativePlatform() ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await openPdfAsset(resolveFileUrl(paper.fileUrl), paper.title);
+                                } catch (err) {
+                                  toast.error(err?.message || 'Unable to open PDF on this device.');
+                                }
+                              }}
+                              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] sm:w-auto"
+                            >
+                              <ExternalLink size={13} />
+                              <span>Open PDF Paper</span>
+                            </button>
+                          ) : (
+                            <a
+                              href={resolveFileUrl(paper.fileUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] sm:w-auto"
+                            >
+                              <ExternalLink size={13} />
+                              <span>View PDF Paper</span>
+                            </a>
+                          )}
                         </div>
                       </div>
                     );

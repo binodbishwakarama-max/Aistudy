@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Download, X } from 'lucide-react';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
+import { isNativePlatform } from '../utils/capacitorBridge';
 
 const studyRoutes = new Set(['/flashcards', '/quizzes', '/demo/flashcards', '/demo/quizzes']);
 
@@ -59,7 +60,7 @@ const InstallPrompt = () => {
     sessionStorage.setItem('pwa-prompt-dismissed', 'true');
   };
 
-  if (hasDismissed || isStudyRoute) return null;
+  if (isNativePlatform() || hasDismissed || isStudyRoute) return null;
 
   return (
     <AnimatePresence>
