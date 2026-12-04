@@ -74,7 +74,7 @@ const Login = () => {
 
   return (
     <div className="app-shell">
-      <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12 pt-[calc(3rem+var(--safe-area-top))] pb-[calc(3rem+var(--safe-area-bottom))]">
+      <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center px-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] py-10 pt-[calc(2.5rem+var(--safe-area-top))] pb-[calc(2.5rem+var(--safe-area-bottom))] sm:px-6">
         <Link to="/" className="inline-flex items-center gap-3">
           <BrandMark />
           <span className="font-heading text-xl font-bold tracking-tight">MindFlow</span>
@@ -121,7 +121,7 @@ const Login = () => {
               <button
                 type="button"
                 onClick={() => setPasswordVisible((prev) => !prev)}
-                className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[rgba(0,0,0,0.04)] hover:text-[var(--text-primary)]"
+                className="-mr-1.5 flex h-10 w-10 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[rgba(0,0,0,0.04)] hover:text-[var(--text-primary)]"
                 aria-label={passwordVisible ? 'Hide password' : 'Show password'}
               >
                 {passwordVisible ? <EyeOff size={18} /> : <Eye size={18} />}

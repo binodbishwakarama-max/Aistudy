@@ -288,25 +288,25 @@ const Dashboard = () => {
                   className="absolute left-0 right-0 top-full z-[110] mt-2"
                 >
                   <Card className="overflow-hidden p-0 shadow-[var(--shadow-raised)]">
-                    <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3">
+                    <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3 sm:px-5">
                       <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                         {searchError ? 'Search error' : `Matches (${searchResults?.length || 0})`}
                       </span>
                       <button
                         type="button"
                         onClick={clearSearch}
-                        className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        className="min-h-[36px] px-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                       >
                         Clear
                       </button>
                     </div>
                     {searchError ? (
-                      <div className="p-5 text-sm text-[var(--danger)]">{searchError}</div>
+                      <div className="p-5 text-sm [overflow-wrap:anywhere] text-[var(--danger)]">{searchError}</div>
                     ) : searchResults && searchResults.length > 0 ? (
-                      <div className="max-h-[50vh] divide-y divide-[var(--border)] overflow-y-auto">
+                      <div className="max-h-[min(50dvh,22rem)] divide-y divide-[var(--border)] overflow-y-auto">
                         {searchResults.map((card) => (
-                          <div key={card.id} className="flex items-start justify-between gap-4 p-4">
-                            <div className="min-w-0 flex-1">
+                          <div key={card.id} className="flex items-start justify-between gap-3 p-3.5 sm:gap-4 sm:p-4">
+                            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                               {typeof card.similarity === 'number' && (
                                 <span className="text-[10px] font-semibold text-[var(--accent)]">
                                   {Math.round(card.similarity * 100)}% match

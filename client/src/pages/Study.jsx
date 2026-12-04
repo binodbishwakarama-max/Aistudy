@@ -234,11 +234,11 @@ const Study = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="session-bar !mb-4 !pb-3 sm:!mb-6 sm:!pb-4">
+    <div className="space-y-3.5 sm:space-y-6">
+      <header className="session-bar !mb-2 !pb-2 sm:!mb-6 sm:!pb-4">
         <div className="min-w-0 flex-1">
           <p className="kicker">{demoRoute ? BRAND.examSprintLabel : activeMode.title}</p>
-          <h1 className="font-heading mt-1 truncate text-lg font-bold tracking-tight sm:text-2xl">
+          <h1 className="font-heading mt-1 line-clamp-2 [overflow-wrap:anywhere] text-lg font-bold tracking-tight sm:truncate sm:text-2xl">
             {headingTitle}
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">

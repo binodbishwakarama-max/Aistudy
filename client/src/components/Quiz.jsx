@@ -272,7 +272,7 @@ const Quiz = ({
       >
         <h3
           data-testid="quiz-question"
-          className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10"
+          className="font-heading [overflow-wrap:anywhere] text-lg font-bold leading-7 text-[var(--text-primary)] sm:text-2xl sm:leading-10"
         >
           {currentQuestion?.question}
         </h3>
@@ -304,11 +304,11 @@ const Quiz = ({
                 aria-checked={isSelected}
                 onClick={() => handleOptionClick(index)}
                 disabled={isAnswered}
-                className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:py-3.5 ${stateStyles}`}
+                className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:px-4 sm:py-3.5 ${stateStyles}`}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex min-w-0 items-start gap-3">
                   <kbd className="kbd-chip mt-0.5 flex-shrink-0">{index + 1}</kbd>
-                  <span className="text-sm font-medium leading-6 sm:text-base">{option}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-6 sm:text-base">{option}</span>
                 </div>
                 {isAnswered && isCorrectChoice && (
                   <Check className="flex-shrink-0 text-[var(--success)]" size={18} />

@@ -213,7 +213,7 @@ const FileUpload = ({ initialDraft = null }) => {
   return (
     <div className="w-full">
       {/* Live 3-step student progression bar */}
-      <div className="border-b border-[var(--border)] bg-[var(--bg-surface)] px-6 py-4 sm:px-8">
+      <div className="border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3.5 sm:px-8 sm:py-4">
         <Steps
           items={workflowItems}
           current={workflowCurrent}
@@ -223,7 +223,7 @@ const FileUpload = ({ initialDraft = null }) => {
       </div>
 
       {/* Accessible Tab Headers (roving focus + Arrow keys) */}
-      <div className="px-6 pt-3 sm:px-8">
+      <div className="px-4 pt-3 sm:px-8">
         <StudyTabs
           tabs={inputTabs}
           value={activeTab}
@@ -232,7 +232,7 @@ const FileUpload = ({ initialDraft = null }) => {
         />
       </div>
 
-      <div className="p-6 sm:p-8">
+      <div className="p-4 sm:p-8">
         {/* Honest upfront expectation strip before long generation */}
         {!isProcessing && !isReady && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
@@ -501,7 +501,7 @@ const FileUpload = ({ initialDraft = null }) => {
                   key={sample.title}
                   type="button"
                   onClick={() => loadSample(sample)}
-                  className="min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  className="min-h-[44px] rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-left text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 >
                   {sample.category} — {sample.title.split(':')[0]}
                 </button>
@@ -520,14 +520,14 @@ const FileUpload = ({ initialDraft = null }) => {
           >
             <div className="flex items-start gap-2.5">
               <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-              <div className="flex-1 space-y-2.5">
+              <div className="min-w-0 flex-1 space-y-2.5 [overflow-wrap:anywhere]">
                 <p className="font-medium leading-relaxed">{error}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   {lastFailedPayload && (
                     <button
                       type="button"
                       onClick={handleRetryLastAttempt}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--danger)] px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--danger)] px-3.5 py-2 font-semibold text-white hover:opacity-90"
                     >
                       <RotateCcw size={13} />
                       <span>Retry</span>
@@ -537,7 +537,7 @@ const FileUpload = ({ initialDraft = null }) => {
                     <button
                       type="button"
                       onClick={handleEditExtractedNotes}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.3)] bg-[var(--bg-elevated)] px-3 py-1.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.3)] bg-[var(--bg-elevated)] px-3.5 py-2 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
                     >
                       <FileText size={13} />
                       <span>Edit extracted notes &amp; retry</span>
@@ -546,7 +546,7 @@ const FileUpload = ({ initialDraft = null }) => {
                   <button
                     type="button"
                     onClick={resetUploadStage}
-                    className="min-h-[36px] px-2 font-semibold underline"
+                    className="min-h-[44px] px-2.5 font-semibold underline"
                   >
                     Dismiss
                   </button>

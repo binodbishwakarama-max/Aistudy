@@ -200,7 +200,7 @@ const SubjectPage = () => {
           </div>
 
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
-            <h1 className="font-heading text-xl font-extrabold leading-snug tracking-tight text-[var(--text-primary)] sm:text-3xl lg:text-4xl">
+            <h1 className="font-heading min-w-0 [overflow-wrap:anywhere] text-xl font-extrabold leading-snug tracking-tight text-[var(--text-primary)] sm:text-3xl lg:text-4xl">
               {subject.name}
             </h1>
             <div className="flex flex-wrap items-center gap-2">
@@ -578,12 +578,12 @@ const SubjectPage = () => {
                 >
                   Or try the live flashcard demo first
                 </Link>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Already have an account?{' '}
+                <p className="flex flex-wrap items-center justify-center gap-1 text-[11px] text-[var(--text-muted)]">
+                  <span>Already have an account?</span>
                   <button
                     type="button"
                     onClick={() => handleStartStudyingSubject('/login')}
-                    className="font-semibold text-[var(--text-primary)] underline"
+                    className="inline-flex min-h-[44px] items-center px-1.5 font-semibold text-[var(--text-primary)] underline"
                   >
                     Sign in &amp; continue
                   </button>

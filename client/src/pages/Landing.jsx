@@ -97,51 +97,51 @@ const Landing = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)] antialiased font-sans">
-      {/* 1. Translucent Apple Navigation Header */}
+    <div className="min-h-[100dvh] overflow-x-clip bg-[var(--bg-base)] text-[var(--text-primary)] antialiased font-sans">
+      {/* 1. Translucent Navigation Header */}
       <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+        className={`fixed top-0 left-0 right-0 z-50 pt-[var(--safe-area-top)] transition-all duration-300 ${
           navScrolled
-            ? 'border-b border-[rgba(255,255,255,0.6)] bg-[var(--bg-base)]/75 backdrop-blur-[20px] saturate-[180%] shadow-sm py-3'
-            : 'bg-transparent py-5'
+            ? 'border-b border-[rgba(255,255,255,0.6)] bg-[var(--bg-base)]/85 backdrop-blur-[20px] saturate-[180%] shadow-sm py-2.5 sm:py-3'
+            : 'bg-transparent py-3.5 sm:py-5'
         }`}
       >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between">
-            <Link to="/" className="flex items-center gap-2.5">
+        <div className="mx-auto max-w-7xl px-[max(0.75rem,var(--safe-area-left))] pr-[max(0.75rem,var(--safe-area-right))] sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between gap-2">
+            <Link to="/" className="flex min-w-0 items-center gap-2">
               <BrandMark />
-              <span className="font-heading text-lg font-bold tracking-tight text-[var(--text-primary)]">
+              <span className="truncate font-heading text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
                 MindFlow
               </span>
             </Link>
 
-            <nav className="hidden items-center gap-8 md:flex" aria-label="Landing navigation">
-              <Link to="/dsu-hub" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+            <nav className="hidden items-center gap-6 md:flex lg:gap-8" aria-label="Landing navigation">
+              <Link to="/dsu-hub" className="inline-flex min-h-[44px] items-center text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                 DSU Hub
               </Link>
-              <a href="#simulator" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+              <a href="#simulator" className="inline-flex min-h-[44px] items-center text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                 How spacing works
               </a>
-              <a href="#features" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+              <a href="#features" className="inline-flex min-h-[44px] items-center text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                 Features
               </a>
-              <a href="#how" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+              <a href="#how" className="inline-flex min-h-[44px] items-center text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                 Workflow
               </a>
-              <a href="#testimonials" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+              <a href="#testimonials" className="inline-flex min-h-[44px] items-center text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                 Students
               </a>
             </nav>
 
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Link to="/dsu-hub" className="inline-flex min-h-[44px] items-center px-2.5 text-xs font-semibold text-[var(--accent)] hover:underline md:hidden">
+            <div className="flex flex-shrink-0 items-center gap-1.5 sm:gap-3">
+              <Link to="/dsu-hub" className="hidden min-h-[44px] items-center px-2 text-xs font-semibold text-[var(--accent)] hover:underline min-[420px]:inline-flex md:hidden">
                 DSU Hub
               </Link>
-              <Link to="/login" className="inline-flex min-h-[44px] items-center px-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:px-3">
+              <Link to="/login" className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:px-3">
                 Sign In
               </Link>
               <Motion.div whileTap={{ scale: 0.97 }}>
-                <Button size="sm" rightIcon={ArrowRight} onClick={() => navigate('/register')}>
+                <Button size="sm" className="!px-3 whitespace-nowrap sm:!px-4" rightIcon={ArrowRight} onClick={() => navigate('/register')}>
                   Start Free
                 </Button>
               </Motion.div>
@@ -151,18 +151,18 @@ const Landing = () => {
       </header>
 
       {/* 2. Hero Section */}
-      <section className="relative pt-28 pb-14 sm:pt-32 sm:pb-20 md:pt-40 md:pb-28 overflow-hidden">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+      <section className="relative overflow-x-clip pt-[calc(5rem+var(--safe-area-top))] pb-14 sm:pt-32 sm:pb-20 md:pt-40 md:pb-28">
+        <div className="mx-auto max-w-7xl px-[max(0.875rem,var(--safe-area-left))] pr-[max(0.875rem,var(--safe-area-right))] sm:px-6 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-12">
             {/* Hero Left Column */}
             <Motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
-              className="space-y-6 text-left"
+              className="min-w-0 space-y-5 text-left sm:space-y-6"
             >
               {/* Main Optical Headline */}
-              <h1 className="font-heading text-3xl font-extrabold text-[var(--text-primary)] sm:text-4xl md:text-5xl lg:text-6xl leading-[1.08] tracking-tight">
+              <h1 className="font-heading text-[clamp(1.625rem,5.5vw,3.5rem)] font-extrabold leading-[1.08] tracking-tight text-[var(--text-primary)]">
                 Structured Active Recall for Complex Coursework.
               </h1>
 
@@ -186,7 +186,7 @@ const Landing = () => {
               </div>
               <p className="text-xs text-[var(--text-muted)]">
                 Studying DSU engineering exams?{' '}
-                <Link to="/dsu-hub" className="font-semibold text-[var(--accent)] hover:underline">
+                <Link to="/dsu-hub" className="inline-flex min-h-[44px] items-center font-semibold text-[var(--accent)] hover:underline">
                   Browse free DSU Hub PYQs &amp; syllabus notes →
                 </Link>
               </p>

@@ -382,7 +382,7 @@ const Flashcard = ({
         />
       </div>
 
-      <div className="relative min-h-[19rem] flex-1 sm:h-[27rem] sm:min-h-[22rem] md:flex-none lg:h-[29rem]">
+      <div className="relative min-h-[13.25rem] flex-1 sm:h-[min(27rem,58dvh)] sm:min-h-[19rem] md:flex-none lg:h-[min(29rem,62dvh)]">
         {useSimpleFlip ? (
           <div className="flashcard-simple h-full">
             {!isFlipped ? (
@@ -489,7 +489,7 @@ const Flashcard = ({
                   ) : (
                     <h3
                       data-testid="flashcard-question"
-                      className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)]"
+                      className="font-heading [overflow-wrap:anywhere] text-lg font-bold leading-7 text-[var(--text-primary)] sm:text-xl sm:leading-8"
                     >
                       {currentCard?.question}
                     </h3>
@@ -525,7 +525,7 @@ const Flashcard = ({
                   </button>
                 </div>
 
-                <div className="flex-1 space-y-3 overflow-y-auto py-2">
+                <div className="flex-1 space-y-3 overflow-y-auto py-2 [overflow-wrap:anywhere]">
                   <p className="text-base leading-7 text-[var(--text-primary)]">
                     {currentCard?.answer}
                   </p>
@@ -604,10 +604,10 @@ const Flashcard = ({
                   </button>
                 </div>
 
-                <div className="flex flex-1 items-center justify-center overflow-y-auto text-center">
+                <div className="my-3 flex flex-1 flex-col overflow-y-auto text-center">
                   {isEditing ? (
                     <div
-                      className="w-full space-y-2.5 text-left"
+                      className="my-auto w-full space-y-2.5 text-left"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div>
@@ -673,7 +673,7 @@ const Flashcard = ({
                   ) : (
                     <h3
                       data-testid="flashcard-question"
-                      className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10 md:text-3xl"
+                      className="font-heading my-auto [overflow-wrap:anywhere] text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10 md:text-3xl"
                     >
                       {currentCard?.question}
                     </h3>
@@ -708,31 +708,33 @@ const Flashcard = ({
                   <span className="text-xs">Press Space to flip back</span>
                 </div>
 
-                <div className="my-3 flex flex-1 flex-col items-center justify-center space-y-3 overflow-y-auto text-center">
-                  <p className="text-base leading-7 text-[var(--text-primary)] sm:text-lg sm:leading-8">
-                    {currentCard?.answer}
-                  </p>
+                <div className="my-3 flex flex-1 flex-col overflow-y-auto text-center">
+                  <div className="my-auto w-full space-y-3 [overflow-wrap:anywhere]">
+                    <p className="text-base leading-7 text-[var(--text-primary)] sm:text-lg sm:leading-8">
+                      {currentCard?.answer}
+                    </p>
 
-                  {currentCard?.explanation && (
-                    <div className="w-full max-w-xl rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-left text-xs leading-6 text-[var(--text-secondary)]">
-                      <span className="font-semibold text-[var(--text-primary)]">Explanation: </span>
-                      {currentCard.explanation}
-                    </div>
-                  )}
-
-                  {(currentCard?.sourceExcerpt || currentCard?.sourceSection) && (
-                    <div className="w-full max-w-xl rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
-                        <Quote size={12} />
-                        {currentCard.sourceSection ? `From ${currentCard.sourceSection}` : 'From your notes'}
+                    {currentCard?.explanation && (
+                      <div className="mx-auto w-full max-w-xl rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-left text-xs leading-6 text-[var(--text-secondary)]">
+                        <span className="font-semibold text-[var(--text-primary)]">Explanation: </span>
+                        {currentCard.explanation}
                       </div>
-                      {currentCard.sourceExcerpt && (
-                        <p className="mt-1 text-xs italic leading-5 text-[var(--text-secondary)]">
-                          &ldquo;{currentCard.sourceExcerpt}&rdquo;
-                        </p>
-                      )}
-                    </div>
-                  )}
+                    )}
+
+                    {(currentCard?.sourceExcerpt || currentCard?.sourceSection) && (
+                      <div className="mx-auto w-full max-w-xl rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
+                          <Quote size={12} />
+                          {currentCard.sourceSection ? `From ${currentCard.sourceSection}` : 'From your notes'}
+                        </div>
+                        {currentCard.sourceExcerpt && (
+                          <p className="mt-1 text-xs italic leading-5 text-[var(--text-secondary)]">
+                            &ldquo;{currentCard.sourceExcerpt}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--text-muted)]">

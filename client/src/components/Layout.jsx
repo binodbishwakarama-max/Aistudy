@@ -3,8 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ChevronDown,
-  HelpCircle,
-  Layers,
   LogOut,
   Menu,
   Search,
@@ -115,12 +113,6 @@ const workspaceNavItems = [
   { path: '/analytics', label: 'Progress', icon: BarChart3, match: (p) => p === '/analytics' || p === '/stats' },
 ];
 
-const demoNavItems = [
-  { path: '/demo/flashcards', label: 'Cards', icon: Layers, match: (p) => p === '/demo/flashcards' },
-  { path: '/demo/quizzes', label: 'Quiz', icon: HelpCircle, match: (p) => p === '/demo/quizzes' },
-  { path: '/register', label: 'Sign up', icon: null, match: (p) => p === '/register' },
-];
-
 const Layout = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -224,12 +216,36 @@ const Layout = ({ children }) => {
     };
   }, [profileOpen, isPublic, isDemo]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return undefined;
+
+    const updateKeyboardState = () => {
+      const isCompactViewport = window.innerWidth < 1280;
+      const vpHeight = window.visualViewport.height;
+      const heightCollapsed = vpHeight < window.innerHeight * 0.76;
+      const tag = document.activeElement?.tagName;
+      const typingFocused = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(document.activeElement?.isContentEditable);
+      document.body.classList.toggle('mf-keyboard-open', Boolean(isCompactViewport && heightCollapsed && typingFocused));
+    };
+
+    window.visualViewport.addEventListener('resize', updateKeyboardState);
+    document.addEventListener('focusin', updateKeyboardState);
+    document.addEventListener('focusout', updateKeyboardState);
+
+    return () => {
+      window.visualViewport?.removeEventListener('resize', updateKeyboardState);
+      document.removeEventListener('focusin', updateKeyboardState);
+      document.removeEventListener('focusout', updateKeyboardState);
+      document.body.classList.remove('mf-keyboard-open');
+    };
+  }, []);
+
   return (
     <div
       className={
         isPublic || isDemo
-          ? 'relative min-h-screen overflow-hidden text-[var(--text-primary)]'
-          : 'workspace-shell relative overflow-hidden text-[var(--text-primary)]'
+          ? 'relative min-h-[100dvh] overflow-x-clip text-[var(--text-primary)]'
+          : 'workspace-shell relative overflow-x-clip text-[var(--text-primary)]'
       }
     >
       <AnimatePresence>
@@ -260,29 +276,30 @@ const Layout = ({ children }) => {
         marketingRoutes.has(location.pathname) ? (
           children
         ) : (
-          <div className="min-h-screen bg-[var(--bg-base)] flex flex-col">
-            <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg-base)]/85 backdrop-blur-md px-4 py-3 sm:px-8 flex items-center justify-between">
-              <Link to="/" className="flex items-center gap-2.5">
-                <BrandMark />
-                <span className="font-heading text-base font-bold tracking-tight text-[var(--text-primary)]">MindFlow</span>
-              </Link>
-              <div className="flex items-center gap-3">
-                <Link to="/dsu-hub" className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">DSU Hub</Link>
-                {user ? (
-                  <Link to="/dashboard" className="text-xs font-bold bg-[var(--accent)] text-white px-3 py-1.5 rounded-lg shadow-sm">Dashboard →</Link>
-                ) : (
-                  <Link to="/login" className="text-xs font-semibold border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 rounded-lg hover:border-[var(--accent)] transition-colors">Sign In</Link>
-                )}
+          <div className="min-h-[100dvh] bg-[var(--bg-base)] flex flex-col">
+            <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg-base)]/90 backdrop-blur-md pt-[var(--safe-area-top)] px-[max(0.75rem,var(--safe-area-left))] pr-[max(0.75rem,var(--safe-area-right))] sm:px-8">
+              <div className="mx-auto flex min-h-[3.5rem] max-w-6xl items-center justify-between gap-2 py-2">
+                <Link to="/" className="flex min-w-0 items-center gap-2">
+                  <BrandMark />
+                  <span className="truncate font-heading text-base font-bold tracking-tight text-[var(--text-primary)]">MindFlow</span>
+                </Link>
+                <div className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
+                  <Link to="/dsu-hub" className="inline-flex min-h-[44px] items-center px-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">DSU Hub</Link>
+                  {user ? (
+                    <Link to="/dashboard" className="inline-flex min-h-[44px] items-center rounded-lg bg-[var(--accent)] px-3 text-xs font-bold text-white shadow-sm">Dashboard</Link>
+                  ) : (
+                    <Link to="/login" className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold hover:border-[var(--accent)] transition-colors">Sign In</Link>
+                  )}
+                </div>
               </div>
             </header>
-            <main className="flex-1">{children}</main>
+            <main className="flex-1 pb-[var(--safe-area-bottom)]">{children}</main>
           </div>
         )
       ) : isDemo ? (
-        <div className="relative min-h-screen bg-[var(--bg-base)]">
+        <div className="relative min-h-[100dvh] bg-[var(--bg-base)]">
           <DemoBanner />
-          <main className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-6 sm:py-8 xl:pb-8 pb-[var(--bottom-nav-offset)]">{children}</main>
-          <MobileBottomNav items={demoNavItems} showMore={false} />
+          <main className="mx-auto w-full max-w-5xl px-[max(0.75rem,var(--safe-area-left))] pr-[max(0.75rem,var(--safe-area-right))] py-3 pb-[max(2rem,calc(var(--safe-area-bottom)+1rem))] sm:px-6 sm:py-8">{children}</main>
         </div>
       ) : (
         <>

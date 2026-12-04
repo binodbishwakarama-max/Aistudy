@@ -38,13 +38,14 @@ const Modal = ({ open, onClose, title, description, children }) => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-[140] flex items-center justify-center bg-[rgba(29,29,31,0.4)] px-4 py-8 backdrop-blur-sm"
+          className="fixed inset-0 z-[140] flex items-start justify-center overflow-y-auto bg-[rgba(29,29,31,0.4)] px-3 py-6 pt-[max(1.5rem,var(--safe-area-top))] pb-[max(1.5rem,var(--safe-area-bottom))] backdrop-blur-sm sm:items-center sm:px-4"
         >
           <Motion.div
             initial={{ y: 12, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 12, opacity: 0 }}
             onClick={(event) => event.stopPropagation()}
+            className="my-auto w-full max-w-[min(32rem,calc(100vw-1.5rem))]"
           >
             <Card
               ref={dialogRef}
@@ -53,7 +54,7 @@ const Modal = ({ open, onClose, title, description, children }) => {
               aria-labelledby={title ? titleId : undefined}
               aria-describedby={description ? descriptionId : undefined}
               tabIndex={-1}
-              className="w-[min(32rem,calc(100vw-2rem))] p-6 outline-none"
+              className="max-h-[calc(100dvh-3rem-var(--safe-area-top)-var(--safe-area-bottom))] w-full overflow-y-auto p-5 outline-none sm:p-6"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>

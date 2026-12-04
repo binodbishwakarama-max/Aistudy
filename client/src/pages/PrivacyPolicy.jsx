@@ -4,11 +4,11 @@ import { ArrowLeft, Shield } from 'lucide-react';
 
 const PrivacyPolicy = () => {
   return (
-    <div className="min-h-screen bg-[var(--bg-surface)] text-[var(--text-primary)]">
-      <div className="max-w-3xl mx-auto px-6 py-12">
+    <div className="min-h-[100dvh] bg-[var(--bg-surface)] text-[var(--text-primary)]">
+      <div className="mx-auto max-w-3xl px-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] pt-[max(1.5rem,calc(var(--safe-area-top)+1rem))] pb-[max(2.5rem,calc(var(--safe-area-bottom)+1.5rem))] sm:px-6 sm:py-12">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors mb-8"
+          className="mb-6 inline-flex min-h-[44px] items-center gap-2 rounded-lg pr-2 text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
         >
           <ArrowLeft size={16} />
           Back to Home

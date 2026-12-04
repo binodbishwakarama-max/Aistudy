@@ -115,10 +115,10 @@ const Steps = ({
             </div>
 
             {!isVertical && (
-              <div className="mt-2 pr-2">
+              <div className="mt-2 pr-1 sm:pr-2">
                 <div
                   className={cn(
-                    'text-[11px] font-semibold leading-tight',
+                    'text-[10px] font-semibold leading-tight [overflow-wrap:anywhere] sm:text-[11px]',
                     isCurrent || isComplete
                       ? 'text-[var(--text-primary)]'
                       : isError
