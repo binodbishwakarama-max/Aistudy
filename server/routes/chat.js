@@ -1,6 +1,6 @@
 const express = require('express');
 const supabase = require('../utils/db');
-const { generateChatReply, embedText } = require('../services/aiService');
+const { generateChatReply, embedText, mapAiErrorToHttp } = require('../services/aiService');
 const authMiddleware = require('../middleware/auth');
 const { findRelevantChunks } = require('../utils/textChunks');
 const { logger } = require('../utils/logger');
@@ -135,8 +135,9 @@ INSTRUCTIONS:
             sources,
         });
     } catch (error) {
-        logger.error('Chat route failed', { reason: error.message });
-        res.status(500).json({ error: 'Failed to generate response.' });
+        logger.error('Chat route failed', { reason: error.message, code: error.code });
+        const mapped = mapAiErrorToHttp(error, 'Failed to generate response.');
+        res.status(mapped.status).json({ error: mapped.error });
     }
 });
 

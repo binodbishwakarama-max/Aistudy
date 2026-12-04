@@ -59,6 +59,21 @@ const buildHeatmap = (sessions) => {
     return data;
 };
 
+const normalizeAchievements = (achievements) => {
+    if (!Array.isArray(achievements)) return undefined;
+
+    const seen = new Set();
+    const cleaned = [];
+    for (const item of achievements) {
+        if (typeof item !== 'string') continue;
+        const trimmed = item.trim();
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        cleaned.push(trimmed);
+    }
+    return cleaned;
+};
+
 router.get('/', async (req, res) => {
     try {
         const { data, error } = await supabase
@@ -84,11 +99,11 @@ router.get('/', async (req, res) => {
             level: data.level ?? 1,
             streak: data.streak ?? 0,
             lastStudyDate: data.last_active || null,
-            achievements: data.achievements || []
+            achievements: Array.isArray(data.achievements) ? data.achievements : []
         });
     } catch (error) {
         logger.error('Fetch stats failed', { reason: error.message });
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Failed to load user stats.' });
     }
 });
 
@@ -168,13 +183,14 @@ router.get('/analytics', async (req, res) => {
         });
     } catch (error) {
         logger.error('Fetch analytics failed', { reason: error.message });
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Failed to load analytics.' });
     }
 });
 
 router.patch('/', async (req, res) => {
     try {
         const { xp, level, streak, lastStudyDate, achievements } = req.body;
+        const normalizedAchievements = normalizeAchievements(achievements);
 
         const payload = {
             user_id: req.user.id,
@@ -182,7 +198,8 @@ router.patch('/', async (req, res) => {
             level: typeof level === 'number' ? level : 1,
             streak: typeof streak === 'number' ? streak : 0,
             last_active: lastStudyDate || null,
-            updated_at: new Date().toISOString()
+            updated_at: new Date().toISOString(),
+            ...(normalizedAchievements !== undefined ? { achievements: normalizedAchievements } : {})
         };
 
         const { data, error } = await supabase
@@ -200,12 +217,12 @@ router.patch('/', async (req, res) => {
                 level: data.level,
                 streak: data.streak,
                 lastStudyDate: data.last_active,
-                achievements: data.achievements || []
+                achievements: Array.isArray(data.achievements) ? data.achievements : []
             }
         });
     } catch (error) {
         logger.error('Update stats failed', { reason: error.message });
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Failed to update user stats.' });
     }
 });
 

@@ -15,7 +15,7 @@ An intelligent study companion that turns your lecture notes and PDFs into inter
 ## 🛠️ Setup & Run
 
 ### 1. Prerequisites
-- [Supabase](https://supabase.com) Project (Run `setup.sql`, `supabase_schema.sql`, and `setup_adaptive.sql`)
+- [Supabase](https://supabase.com) Project (Run the migration files listed in [MIGRATIONS.md](./MIGRATIONS.md) in order)
 - [Upstash Redis](https://upstash.com/) Database URL
 - Google Gemini API Key and/or Groq API Key
 

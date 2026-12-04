@@ -32,9 +32,39 @@ describe('GET /api/jobs/:id', () => {
         expect(res.body.error).toBe('Job not found');
     });
 
-    test('returns job progress for active jobs', async () => {
+    test('returns 403 if job belongs to another user or lacks owner metadata', async () => {
+        generationQueue.getJob.mockResolvedValue({
+            id: 'job-other',
+            data: { userId: 'user-9999' },
+            getState: jest.fn().mockResolvedValue('completed'),
+            progress: 100,
+            returnvalue: { content: [{ text: 'secret' }] },
+            failedReason: null
+        });
+
+        const res = await request(app).get('/api/jobs/job-other');
+        expect(res.statusCode).toBe(403);
+        expect(res.body.error).toBe('Unauthorized');
+        expect(res.body.result).toBeUndefined();
+
+        generationQueue.getJob.mockResolvedValue({
+            id: 'job-no-owner',
+            data: {},
+            getState: jest.fn().mockResolvedValue('completed'),
+            progress: 100,
+            returnvalue: { content: [{ text: 'secret' }] },
+            failedReason: null
+        });
+
+        const missingOwnerRes = await request(app).get('/api/jobs/job-no-owner');
+        expect(missingOwnerRes.statusCode).toBe(403);
+        expect(missingOwnerRes.body.error).toBe('Unauthorized');
+    });
+
+    test('returns job progress for active jobs owned by requester', async () => {
         const mockJob = {
             id: 'job-123',
+            data: { userId: 'user-1234' },
             getState: jest.fn().mockResolvedValue('active'),
             progress: 50,
             returnvalue: null,
@@ -49,9 +79,10 @@ describe('GET /api/jobs/:id', () => {
         expect(res.body.result).toBe(null);
     });
 
-    test('returns result payload for completed jobs', async () => {
+    test('returns result payload for completed jobs owned by requester', async () => {
         const mockJob = {
             id: 'job-123',
+            data: { userId: 'user-1234' },
             getState: jest.fn().mockResolvedValue('completed'),
             progress: 100,
             returnvalue: { content: [{ text: 'done' }] },

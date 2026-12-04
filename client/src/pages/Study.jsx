@@ -248,7 +248,7 @@ const Study = () => {
                     <p className="mt-3 max-w-md text-sm leading-7 text-[var(--text-secondary)]">
                       Create prompt-and-answer cards from your uploaded source.
                     </p>
-                    <Button className="mt-8" loading={loading} onClick={generateFlashcards}>
+                    <Button className="mt-8" loading={loading} onClick={() => generateFlashcards()}>
                       Generate flashcards
                     </Button>
                   </div>
@@ -268,7 +268,7 @@ const Study = () => {
                     <p className="mt-3 max-w-md text-sm leading-7 text-[var(--text-secondary)]">
                       Turn the source into multiple-choice questions.
                     </p>
-                    <Button className="mt-8" loading={loading} onClick={generateQuiz}>
+                    <Button className="mt-8" loading={loading} onClick={() => generateQuiz()}>
                       Generate quiz
                     </Button>
                   </div>

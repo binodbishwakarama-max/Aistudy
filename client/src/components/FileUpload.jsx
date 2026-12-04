@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Upload, FileText, CheckCircle, AlertCircle, ArrowRight, ClipboardList } from 'lucide-react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
@@ -37,27 +37,40 @@ const FileUpload = () => {
   } = useStudy();
 
   const fileInputRef = useRef(null);
+  const navigateTimerRef = useRef(null);
   const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'text'
   const [pastedText, setPastedText] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [generatedCount, setGeneratedCount] = useState(0);
 
-  const processFile = async (file) => {
+  useEffect(() => () => {
+    if (navigateTimerRef.current) {
+      window.clearTimeout(navigateTimerRef.current);
+    }
+  }, []);
 
+  const scheduleStudyRedirect = (cardCount) => {
+    setGeneratedCount(cardCount || flashcards.length);
+    if (navigateTimerRef.current) {
+      window.clearTimeout(navigateTimerRef.current);
+    }
+    navigateTimerRef.current = window.setTimeout(() => navigate('/flashcards'), 600);
+  };
+
+  const processFile = async (file) => {
     const result = await handleFileUploadAndGenerate(file);
-    if (result.ok) {
-      setGeneratedCount(result.cardCount || flashcards.length);
-      setTimeout(() => navigate('/flashcards'), 600);
+    if (result?.ok) {
+      scheduleStudyRedirect(result.cardCount);
     }
   };
 
   const processTextSubmit = async () => {
-    if (!pastedText.trim() || pastedText.trim().length < 20) return;
+    const trimmed = pastedText.trim();
+    if (!trimmed || trimmed.length < 20) return;
 
-    const result = await handleGenerate(pastedText);
-    if (result.ok) {
-      setGeneratedCount(result.cardCount || flashcards.length);
-      setTimeout(() => navigate('/flashcards'), 600);
+    const result = await handleGenerate(trimmed);
+    if (result?.ok) {
+      scheduleStudyRedirect(result.cardCount);
     }
   };
 
@@ -65,10 +78,9 @@ const FileUpload = () => {
     setPastedText(sample.text);
     setActiveTab('text');
 
-    const result = await handleGenerate(sample.text);
-    if (result.ok) {
-      setGeneratedCount(result.cardCount || flashcards.length);
-      setTimeout(() => navigate('/flashcards'), 600);
+    const result = await handleGenerate(sample.text, sample.title);
+    if (result?.ok) {
+      scheduleStudyRedirect(result.cardCount);
     }
   };
 

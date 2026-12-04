@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -68,6 +68,7 @@ function App() {
                     <Route path="/register" element={<Register />} />
                     <Route path="/demo" element={<Study />} />
                     <Route path="/demo/flashcards" element={<Study />} />
+                    <Route path="/demo/quiz" element={<Navigate to="/demo/quizzes" replace />} />
                     <Route path="/demo/quizzes" element={<Study />} />
                     <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                     <Route path="/upload" element={<ProtectedRoute><Upload /></ProtectedRoute>} />

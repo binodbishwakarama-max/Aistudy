@@ -1,7 +1,7 @@
 const express = require('express');
 const supabase = require('../utils/db');
 const authMiddleware = require('../middleware/auth');
-const { embedText } = require('../services/aiService');
+const { embedText, mapAiErrorToHttp } = require('../services/aiService');
 const { logger } = require('../utils/logger');
 
 const router = express.Router();
@@ -21,6 +21,10 @@ router.get('/', async (req, res) => {
         try {
             queryEmbedding = await embedText(query.trim());
         } catch (error) {
+            const mapped = mapAiErrorToHttp(error, 'Semantic search is currently unavailable.');
+            if (mapped.status === 429) {
+                return res.status(429).json({ error: mapped.error });
+            }
             // If the AI provider is down, we can't perform semantic search
             return res.status(503).json({ error: 'Semantic search is currently unavailable.' });
         }

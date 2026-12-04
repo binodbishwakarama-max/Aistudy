@@ -1,6 +1,6 @@
 const express = require('express');
 const { addGenerationJob, getGenerationQueue } = require('../queue/jobs');
-const { generateText } = require('../services/aiService');
+const { generateText, mapAiErrorToHttp } = require('../services/aiService');
 const { parseStructuredGeneration } = require('../utils/aiPayloads');
 const { isFatalRedisError } = require('../utils/redis');
 const authMiddleware = require('../middleware/auth');
@@ -11,15 +11,24 @@ const router = express.Router();
 router.use(authMiddleware);
 
 async function runSyncGeneration({ prompt, system, contentType }) {
+  const isStructured = contentType === 'flashcards' || contentType === 'quiz';
   const generation = await generateText({
     prompt: prompt.trim(),
     systemInstruction: system,
+    responseFormat: isStructured ? 'json' : 'text',
   });
 
   const data = parseStructuredGeneration({
     rawText: generation.text,
     contentType,
   });
+
+  if (isStructured && (!Array.isArray(data) || data.length === 0)) {
+    const invalidError = new Error(`AI returned invalid ${contentType} output.`);
+    invalidError.statusCode = 502;
+    invalidError.code = 'AI_INVALID_PAYLOAD';
+    throw invalidError;
+  }
 
   return {
     content: [{ text: generation.text }],
@@ -76,14 +85,9 @@ router.post('/', async (req, res) => {
       throw error;
     }
   } catch (error) {
-    logger.error('Generation route failed', { reason: error.message });
-    const isAiBusy = /high demand|503|timeout|all ai providers failed|overloaded/i.test(error.message);
-    const friendlyError = isAiBusy
-      ? 'The AI study engine is currently busy. Please wait a moment and try again.'
-      : (error.message && error.message.length < 80 && !error.message.includes('[') && !error.message.includes('{'))
-        ? error.message
-        : 'Failed to generate study materials. Please try again in a moment.';
-    res.status(isAiBusy ? 503 : 500).json({ error: friendlyError });
+    logger.error('Generation route failed', { reason: error.message, code: error.code });
+    const mapped = mapAiErrorToHttp(error, 'Failed to generate study materials. Please try again in a moment.');
+    res.status(mapped.status).json({ error: mapped.error });
   }
 });
 

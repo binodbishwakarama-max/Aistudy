@@ -122,6 +122,19 @@ export const saveStudySet = async (data) => {
 };
 
 /**
+ * Attach or replace quiz questions on an existing deck without duplicating the deck
+ */
+export const saveQuizToDeck = async (deckId, quiz) => {
+    try {
+        const response = await api.put(`/study/deck/${deckId}/quiz`, { quiz });
+        return response.data;
+    } catch (error) {
+        console.error("Save Quiz Error:", error);
+        throw error;
+    }
+};
+
+/**
  * Fetch User's Study History (Decks)
  */
 export const getStudyHistory = async () => {

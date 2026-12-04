@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const { serverConfig } = require('./config');
+const { createCorsOptions } = require('./utils/cors');
 const { logger } = require('./utils/logger');
 const { getAIStatus, probePrimaryProvider } = require('./services/aiService');
 const { initializeWorker } = require('./queue/worker');
@@ -25,29 +26,7 @@ process.on('unhandledRejection', (reason) => {
 app.set('trust proxy', 1);
 app.use(helmet());
 
-const ALLOWED_ORIGINS = [
-    'https://www.mindflowlearn.co.in',
-    'https://mindflowlearn.co.in',
-];
-
-// Allow localhost in development
-if (process.env.NODE_ENV !== 'production') {
-    ALLOWED_ORIGINS.push('http://localhost:5173', 'http://localhost:3000');
-}
-
-app.use(cors({
-    origin: (origin, callback) => {
-        // Allow requests with no origin (mobile apps, curl, server-to-server)
-        if (!origin) return callback(null, true);
-        if (ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.vercel.app')) {
-            return callback(null, true);
-        }
-        return callback(new Error('Not allowed by CORS'));
-    },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: true
-}));
+app.use(cors(createCorsOptions(serverConfig.cors.allowedOrigins)));
 app.use(express.json({ limit: '10mb' }));
 app.use(globalLimiter);
 

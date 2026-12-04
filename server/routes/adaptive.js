@@ -1,7 +1,7 @@
 const express = require('express');
 const supabase = require('../utils/db');
 const authMiddleware = require('../middleware/auth');
-const { generateText } = require('../services/aiService');
+const { generateText, mapAiErrorToHttp } = require('../services/aiService');
 const { logger } = require('../utils/logger');
 
 const router = express.Router();
@@ -174,20 +174,31 @@ router.post('/generate', async (req, res) => {
             questionCount: Math.min(questionCount, 20)
         });
 
-        const generation = await generateText({ prompt, systemInstruction });
+        const generation = await generateText({
+            prompt,
+            systemInstruction,
+            responseFormat: 'json',
+        });
 
         // 6. Parse the response using the shared robust parser
         const { extractStructuredJson, unwrapArray } = require('../utils/aiPayloads');
+        const throwInvalidQuiz = (message) => {
+            const invalidError = new Error(message);
+            invalidError.statusCode = 502;
+            invalidError.code = 'AI_INVALID_PAYLOAD';
+            throw invalidError;
+        };
+
         let questions;
         try {
             const parsed = extractStructuredJson(generation.text);
             questions = unwrapArray(parsed);
         } catch (parseError) {
-            throw new Error('AI returned malformed quiz data: ' + parseError.message);
+            throwInvalidQuiz('AI returned malformed quiz data: ' + parseError.message);
         }
 
         if (!Array.isArray(questions) || questions.length === 0) {
-            throw new Error('AI returned an empty or invalid quiz.');
+            throwInvalidQuiz('AI returned an empty or invalid quiz.');
         }
 
         // 7. Normalize and validate
@@ -212,7 +223,7 @@ router.post('/generate', async (req, res) => {
             }));
 
         if (validatedQuestions.length === 0) {
-            throw new Error('AI quiz generation produced no valid questions.');
+            throwInvalidQuiz('AI quiz generation produced no valid questions.');
         }
 
         res.json({
@@ -223,8 +234,9 @@ router.post('/generate', async (req, res) => {
         });
 
     } catch (error) {
-        logger.error('Adaptive quiz generation failed', { reason: error.message });
-        res.status(500).json({ error: error.message || 'Failed to generate adaptive quiz.' });
+        logger.error('Adaptive quiz generation failed', { reason: error.message, code: error.code });
+        const mapped = mapAiErrorToHttp(error, 'Failed to generate adaptive quiz.');
+        res.status(mapped.status).json({ error: mapped.error });
     }
 });
 
@@ -347,7 +359,7 @@ router.post('/submit', async (req, res) => {
 
     } catch (error) {
         logger.error('Adaptive quiz submission failed', { reason: error.message });
-        res.status(500).json({ error: error.message || 'Failed to submit adaptive quiz results.' });
+        res.status(500).json({ error: 'Failed to submit adaptive quiz results.' });
     }
 });
 
@@ -369,7 +381,7 @@ router.get('/topics', async (req, res) => {
         res.json({ topics: data || [] });
     } catch (error) {
         logger.error('Fetch topic scores failed', { reason: error.message });
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Failed to fetch topic scores.' });
     }
 });
 

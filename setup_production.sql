@@ -5,5 +5,6 @@
 --   2. setup_adaptive.sql
 --   3. setup_study_sessions.sql
 --   4. setup_citations.sql
+--   5. server/migrations/2026-12-04-add-user-stats-achievements-and-deck-update-policy.sql
 --
 -- See MIGRATIONS.md for verification queries.

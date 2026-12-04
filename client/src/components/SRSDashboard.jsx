@@ -12,24 +12,26 @@ const SRSDashboard = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
     const fetchStats = async () => {
       try {
         if (!supabase) {
-          setLoading(false);
           return;
         }
 
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        if (!user) return;
+        if (!user || !active) return;
 
         const { data, error } = await supabase
           .from('flashcards')
-          .select('*')
+          .select('id, srs_interval, next_review_at')
           .not('next_review_at', 'is', null);
 
         if (error) throw error;
+        if (!active) return;
 
         const now = new Date();
         const total = (data || []).length;
@@ -41,11 +43,14 @@ const SRSDashboard = () => {
       } catch (err) {
         console.error('Error fetching SRS stats:', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchStats();
+    return () => {
+      active = false;
+    };
   }, []);
 
   if (loading) {

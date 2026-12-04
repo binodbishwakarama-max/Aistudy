@@ -410,7 +410,7 @@ const Landing = () => {
               </div>
               <ul className="space-y-1.5">
                 <li><Link to="/demo/flashcards" className="hover:text-[var(--text-primary)] transition-colors">Leitner Flashcards</Link></li>
-                <li><Link to="/demo/quiz" className="hover:text-[var(--text-primary)] transition-colors">Multiple Choice Quiz</Link></li>
+                <li><Link to="/demo/quizzes" className="hover:text-[var(--text-primary)] transition-colors">Multiple Choice Quiz</Link></li>
                 <li><Link to="/upload" className="hover:text-[var(--text-primary)] transition-colors">PDF Note Parser</Link></li>
               </ul>
             </div>

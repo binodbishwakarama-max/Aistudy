@@ -54,6 +54,11 @@ create policy "Users can insert their own decks"
   on public.decks for insert
   with check ( auth.uid() = user_id );
 
+create policy "Users can update their own decks"
+  on public.decks for update
+  using ( auth.uid() = user_id )
+  with check ( auth.uid() = user_id );
+
 create policy "Users can delete their own decks"
   on public.decks for delete
   using ( auth.uid() = user_id );
@@ -101,6 +106,7 @@ create table if not exists public.user_stats (
   level integer default 1,
   streak integer default 0,
   last_active date,
+  achievements jsonb default '[]'::jsonb,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 

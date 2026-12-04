@@ -1,6 +1,13 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
-import { generateContent, saveStudySet, loadDeck as fetchDeck, updateFlashcard as patchFlashcard, regenerateFlashcard as regenerateFlashcardApi } from '../services/api';
+import {
+    generateContent,
+    saveStudySet,
+    saveQuizToDeck,
+    loadDeck as fetchDeck,
+    updateFlashcard as patchFlashcard,
+    regenerateFlashcard as regenerateFlashcardApi
+} from '../services/api';
 import {
     getStructuredDataFromGeneration,
     normalizeFlashcards,
@@ -77,6 +84,7 @@ export const StudyProvider = ({ children }) => {
             setText(extractedText);
             setFlashcards([]);
             setQuiz([]);
+            setLastDeckId(null);
             setUploadStage('ready');
             return { ok: true, text: extractedText };
         } catch (err) {
@@ -90,11 +98,33 @@ export const StudyProvider = ({ children }) => {
     };
 
     const saveSession = async (title, currentFlashcards = flashcards, currentQuiz = quiz) => {
+        if (isDemoMode || lastDeckId === 'demo') {
+            return { ok: false, error: 'Sign in to save study sets.' };
+        }
+
         if (!currentFlashcards.length && !currentQuiz.length) {
             return { ok: false, error: 'Nothing to save yet.' };
         }
 
         try {
+            if (lastDeckId) {
+                if (currentQuiz.length > 0) {
+                    const quizResponse = await saveQuizToDeck(lastDeckId, currentQuiz);
+                    setRefreshLibrary((prev) => prev + 1);
+                    return {
+                        ok: true,
+                        deckId: quizResponse?.deckId || lastDeckId,
+                        warnings: []
+                    };
+                }
+
+                return {
+                    ok: true,
+                    deckId: lastDeckId,
+                    warnings: []
+                };
+            }
+
             const response = await saveStudySet({
                 title,
                 originalText: text,
@@ -120,7 +150,7 @@ export const StudyProvider = ({ children }) => {
         }
     };
 
-    const generateFlashcards = async ({ sourceText = text, title, silent = false } = {}) => {
+    const generateFlashcards = async ({ sourceText = text, title, silent = false, currentQuiz = quiz } = {}) => {
         const material = sourceText || text;
         if (!material) {
             return { ok: false, error: 'No source text to generate from.' };
@@ -160,30 +190,29 @@ ${safeText}`;
             setText(material);
             setFlashcards(parsedFlashcards);
 
-            const saveResult = await saveSession(
-                title || `Study Set ${new Date().toLocaleDateString()}`,
-                parsedFlashcards,
-                quiz
-            );
+            const saveResult = await saveStudySet({
+                title: title || `Study Set ${new Date().toLocaleDateString()}`,
+                originalText: material,
+                flashcards: parsedFlashcards,
+                quiz: currentQuiz
+            });
 
-            if (saveResult.ok) {
-                if (!silent) {
-                    toast.success(`${parsedFlashcards.length} flashcards ready.`);
-                    saveResult.warnings.forEach((warning) => toast(warning));
-                }
-                setUploadStage('ready');
-                return {
-                    ok: true,
-                    cardCount: parsedFlashcards.length,
-                    deckId: saveResult.deckId,
-                    provider: response?.provider,
-                };
+            setRefreshLibrary((prev) => prev + 1);
+            if (saveResult?.deckId) {
+                setLastDeckId(saveResult.deckId);
             }
 
-            const saveError = saveResult.error || 'Generated, but auto-save failed.';
-            if (!silent) toast.error(saveError);
-            setUploadStage('error');
-            return { ok: false, error: saveError, cardCount: parsedFlashcards.length };
+            if (!silent) {
+                toast.success(`${parsedFlashcards.length} flashcards ready.`);
+                (saveResult?.warnings || []).forEach((warning) => toast(warning));
+            }
+            setUploadStage('ready');
+            return {
+                ok: true,
+                cardCount: parsedFlashcards.length,
+                deckId: saveResult?.deckId || null,
+                provider: response?.provider,
+            };
         } catch (err) {
             const message = getErrorMessage(err, 'Failed to generate flashcards.');
             setError(message);
@@ -195,6 +224,33 @@ ${safeText}`;
         }
     };
 
+    const handleGenerate = async (sourceText, title) => {
+        const material = typeof sourceText === 'string' ? sourceText.trim() : '';
+        if (!material) {
+            const message = 'Please provide some lecture text or notes to generate study materials.';
+            setError(message);
+            setUploadStage('error');
+            toast.error(message);
+            return { ok: false, error: message };
+        }
+
+        const derivedTitle = typeof title === 'string' && title.trim()
+            ? title.trim()
+            : material.split(/\r?\n/).map((line) => line.trim()).find(Boolean)?.slice(0, 60)
+                || `Study Set ${new Date().toLocaleDateString()}`;
+
+        setText(material);
+        setFlashcards([]);
+        setQuiz([]);
+        setLastDeckId(null);
+
+        return generateFlashcards({
+            sourceText: material,
+            title: derivedTitle,
+            currentQuiz: [],
+        });
+    };
+
     const handleFileUploadAndGenerate = async (file) => {
         setUploadStage('parsing');
         setError(null);
@@ -204,11 +260,13 @@ ${safeText}`;
             setText(extractedText);
             setFlashcards([]);
             setQuiz([]);
+            setLastDeckId(null);
 
             const result = await generateFlashcards({
                 sourceText: extractedText,
                 title: file.name.replace(/\.[^.]+$/, '') || 'Study Set',
                 silent: true,
+                currentQuiz: [],
             });
 
             if (!result.ok) {
@@ -260,20 +318,32 @@ ${safeText}`;
 
             setQuiz(parsedQuiz);
 
-            const saveResult = await saveSession(
-                `Quiz ${new Date().toLocaleDateString()}`,
-                flashcards,
-                parsedQuiz
-            );
+            let deckId = lastDeckId;
+            let warnings = [];
 
-            if (saveResult.ok) {
-                toast.success(`Quiz generated with ${response?.provider || 'AI'}.`);
-                saveResult.warnings.forEach((warning) => toast(warning));
-                return { ok: true, questionCount: parsedQuiz.length, deckId: saveResult.deckId };
+            if (lastDeckId && lastDeckId !== 'demo' && !isDemoMode) {
+                const updateResponse = await saveQuizToDeck(lastDeckId, parsedQuiz);
+                deckId = updateResponse?.deckId || lastDeckId;
+                setRefreshLibrary((prev) => prev + 1);
+            } else {
+                const saveResult = await saveSession(
+                    `Quiz ${new Date().toLocaleDateString()}`,
+                    flashcards,
+                    parsedQuiz
+                );
+
+                if (!saveResult.ok) {
+                    toast.error(saveResult.error || 'Generated quiz, but auto-save failed.');
+                    return { ok: false, error: saveResult.error };
+                }
+
+                deckId = saveResult.deckId;
+                warnings = saveResult.warnings || [];
             }
 
-            toast.error(saveResult.error || 'Generated quiz, but auto-save failed.');
-            return { ok: false, error: saveResult.error };
+            toast.success(`Quiz generated with ${response?.provider || 'AI'}.`);
+            warnings.forEach((warning) => toast(warning));
+            return { ok: true, questionCount: parsedQuiz.length, deckId };
         } catch (err) {
             const message = getErrorMessage(err, 'Failed to generate quiz.');
             setError(message);
@@ -397,6 +467,7 @@ ${safeText}`;
             stats,
             handleFileUpload,
             handleFileUploadAndGenerate,
+            handleGenerate,
             generateFlashcards,
             generateQuiz,
             saveSession,

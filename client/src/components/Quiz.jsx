@@ -57,11 +57,13 @@ const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
       console.error('Failed to record quiz session:', error);
     }
 
-    try {
-      const due = await getDueSummary();
-      setDueTomorrow(due.dueTomorrow ?? 0);
-    } catch {
-      setDueTomorrow(0);
+    if (!isDemoMode) {
+      try {
+        const due = await getDueSummary();
+        setDueTomorrow(due.dueTomorrow ?? 0);
+      } catch {
+        setDueTomorrow(0);
+      }
     }
   }, [deckId, isDemoMode]);
 

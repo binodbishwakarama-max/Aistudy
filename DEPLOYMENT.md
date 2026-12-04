@@ -17,10 +17,12 @@ This guide will help you deploy your **MindFlow 2.0** application to the web so 
 1. Go to [Supabase](https://supabase.com) and create a new project.
 2. Under **Project Settings -> Database**, get your `Connection String` (URI).
 3. Under **Project Settings -> API**, get your `Project URL` and `anon public` key.
-4. Go to **SQL Editor** in Supabase and run the migration scripts in order:
-    - `setup.sql` 
-    - `supabase_schema.sql`
+4. Go to **SQL Editor** in Supabase and run the migration scripts in order (see `MIGRATIONS.md`):
+    - `setup.sql`
     - `setup_adaptive.sql`
+    - `setup_study_sessions.sql`
+    - `setup_citations.sql`
+    - `server/migrations/2026-12-04-add-user-stats-achievements-and-deck-update-policy.sql` (for existing databases created before this update)
 5. Ensure Email Auth is enabled under **Authentication -> Providers**.
 
 ### 2. Upstash (Redis Queue) — **Optional**
@@ -60,14 +62,29 @@ Check status after deploy: `GET /api/health` → `"redis": "connected" | "unavai
 
 4. **Environment Variables**
    - Add the following variables:
-     - `GROQ_API_KEY`: *(Your Groq API Key)*
-     - `GEMINI_API_KEY`: *(Your Google/Gemini API Key)*
+     - `GEMINI_API_KEY`: *(Google AI Studio Free Tier key — leave Cloud Billing unlinked if staying strictly free)*
+     - `GROQ_API_KEY`: *(Groq Free Plan key from `console.groq.com`)*
+     - `GEMINI_MODEL`: *(Optional override, default `gemini-3.8-flash` for generation)*
+     - `GEMINI_CHAT_MODEL`: *(Optional override, default `gemini-3.5-flash-lite` for chat)*
+     - `GEMINI_FALLBACK_MODELS`: *(Optional comma-separated backups, default `gemini-4-hydrogen,gemini-3.5-flash-lite`)*
+     - `GEMINI_EMBEDDING_MODEL`: *(Optional override, default `gemini-embedding-001`)*
+     - `GEMINI_EMBEDDING_DIMENSIONS`: *(Optional, default `768` matching Supabase `vector(768)`)*
+     - `GROQ_MODEL`: *(Optional failover default `openai/gpt-oss-120b`)*
+     - `GROQ_CHAT_MODEL`: *(Optional failover chat default `openai/gpt-oss-120b`)*
+     - `GROQ_FALLBACK_MODELS`: *(Optional backups, default `openai/gpt-oss-20b,qwen/qwen3.8-27b`; note `qwen/qwen3.8-27b` is currently classified by Groq as a Preview model while the `gpt-oss` models are Production models)*
+     - `AI_ALLOW_PAID_MODELS`: *(Keep `false` — fail-closed allowlist blocks paid and unknown/unlisted model IDs so they cannot be selected by accident)*
      - `SUPABASE_URL`: *(Your Supabase Project URL)*
      - `SUPABASE_ANON_KEY`: *(Your Supabase Anon Public Key)*
      - `SUPABASE_SERVICE_ROLE_KEY`: *(Essential for admin auth/DB write actions in the backend)*
      - `REDIS_URL`: *(Optional — Upstash `rediss://` URL. Leave unset for sync AI processing.)*
-     - `JWT_SECRET`: *(A long random string)*
+     - `CORS_ALLOWED_ORIGINS`: *(Optional comma-separated explicit browser origins, e.g. `https://www.mindflowlearn.co.in,https://preview.example.com`)*
      - `PORT`: `3000` 
+
+> [!IMPORTANT]
+> **Free-Tier Quotas & Regional Terms**:
+> - Google AI Studio Free Tier inputs/outputs may be used to improve Google products and **must not** be served to end-users in the **EEA, UK, or Switzerland** (Paid Tier billing is required there).
+> - Free-tier rate limits (`RPM`, `TPM`, `RPD`, `TPD`) on both Google AI Studio and Groq are dynamic and account/project-specific; verify your live project limits in [aistudio.google.com/rate-limit](https://aistudio.google.com/rate-limit) and [console.groq.com/settings/limits](https://console.groq.com/settings/limits).
+> - With `AI_ALLOW_PAID_MODELS=false`, unknown or paid-only model IDs are rejected (fail-closed) and `429` quota exhaustion rotates only through verified free-tier backups before returning HTTP `429`.
 
 5. **Deploy**
    - Click **"Create Web Service"**.
@@ -100,7 +117,7 @@ Check status after deploy: `GET /api/health` → `"redis": "connected" | "unavai
 ## Part 4: Final Configurations
 
 - **Rate Limiting**: The backend has built-in rate limiters (`express-rate-limit`) which expect requests coming through proxies. Render sets `X-Forwarded-For` headers, which Express handles safely.
-- **CORS**: Ensure your frontend URL is whitelisted in your CORS settings in `client` or `server` if you hardcode it or use Strict CORS logic. Currently `cors()` accepts all origins by default in dev mode but you may want to restrict this later.
+- **CORS**: Credentialed CORS is restricted to explicit trusted origins (`https://www.mindflowlearn.co.in`, `https://mindflowlearn.co.in`, localhost in dev, plus any exact origins listed in `CORS_ALLOWED_ORIGINS` / `FRONTEND_URL`). If you deploy a Vercel preview or custom domain that needs API access, add its exact origin to `CORS_ALLOWED_ORIGINS`.
 
 ## 🎉 You're Done!
 Your AI Study Assistant is ready for the world.

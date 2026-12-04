@@ -4,7 +4,7 @@ import { ArrowLeft, Shield } from 'lucide-react';
 
 const PrivacyPolicy = () => {
   return (
-    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">
+    <div className="min-h-screen bg-[var(--bg-surface)] text-[var(--text-primary)]">
       <div className="max-w-3xl mx-auto px-6 py-12">
         <Link
           to="/"

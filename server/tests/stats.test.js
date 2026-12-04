@@ -100,4 +100,52 @@ describe('PATCH /api/stats', () => {
             { onConflict: 'user_id' }
         );
     });
+
+    test('persists normalized achievements when provided', async () => {
+        supabase.single.mockResolvedValue({
+            data: {
+                xp: 50,
+                level: 1,
+                streak: 2,
+                last_active: '2023-11-02',
+                achievements: ['first_deck', 'streak_2']
+            },
+            error: null
+        });
+
+        const res = await request(app)
+            .patch('/api/stats')
+            .send({
+                xp: 50,
+                level: 1,
+                streak: 2,
+                lastStudyDate: '2023-11-02',
+                achievements: [' first_deck ', 'first_deck', '', 42, 'streak_2']
+            });
+
+        expect(res.statusCode).toBe(200);
+        expect(supabase.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                user_id: 'user-1234',
+                achievements: ['first_deck', 'streak_2']
+            }),
+            { onConflict: 'user_id' }
+        );
+        expect(res.body.stats.achievements).toEqual(['first_deck', 'streak_2']);
+    });
+
+    test('sanitizes database errors on 500 responses', async () => {
+        supabase.single.mockResolvedValue({
+            data: null,
+            error: { message: 'column "achievements" of relation "user_stats" does not exist' }
+        });
+
+        const res = await request(app)
+            .patch('/api/stats')
+            .send({ xp: 15, level: 1, streak: 1 });
+
+        expect(res.statusCode).toBe(500);
+        expect(res.body.error).toBe('Failed to update user stats.');
+        expect(res.body.error).not.toContain('relation');
+    });
 });

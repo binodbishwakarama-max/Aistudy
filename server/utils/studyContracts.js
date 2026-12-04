@@ -56,13 +56,23 @@ const normalizeQuizQuestionForStorage = (question = {}) => {
     };
 };
 
+const isValidNormalizedFlashcard = (card) => Boolean(card.question && card.answer);
+
+const isValidNormalizedQuizQuestion = (question) => (
+    Boolean(question.question)
+    && question.options.length === 4
+    && question.correctIndex !== null
+    && question.correctIndex >= 0
+    && question.correctIndex < question.options.length
+);
+
 const validateFlashcards = (cards, { allowEmpty = false } = {}) => {
     if (!Array.isArray(cards)) {
         throw new Error('Flashcards must be an array.');
     }
 
     const normalizedCards = cards.map(normalizeFlashcardForClient);
-    const invalidCard = normalizedCards.find((card) => !card.question || !card.answer);
+    const invalidCard = normalizedCards.find((card) => !isValidNormalizedFlashcard(card));
 
     if (invalidCard) {
         throw new Error('Each flashcard must include a question and answer.');
@@ -81,13 +91,7 @@ const validateQuizQuestions = (questions, { allowEmpty = false } = {}) => {
     }
 
     const normalizedQuestions = questions.map(normalizeQuizQuestion);
-    const invalidQuestion = normalizedQuestions.find((question) => (
-        !question.question
-        || question.options.length !== 4
-        || question.correctIndex === null
-        || question.correctIndex < 0
-        || question.correctIndex >= question.options.length
-    ));
+    const invalidQuestion = normalizedQuestions.find((question) => !isValidNormalizedQuizQuestion(question));
 
     if (invalidQuestion) {
         throw new Error(
@@ -129,13 +133,22 @@ const prepareStudySetForSave = ({ flashcards = [], quiz = [] } = {}) => {
     };
 };
 
-const normalizeDeckResponse = ({ deck = {}, flashcards = [], quiz = [] } = {}) => ({
-    ...deck,
-    sourceText: deck.source_text || deck.sourceText || '',
-    flashcards: validateFlashcards(flashcards, { allowEmpty: true }),
-    quiz: validateQuizQuestions(quiz, { allowEmpty: true }),
-    question_count: deck.question_count ?? quiz.length
-});
+const normalizeDeckResponse = ({ deck = {}, flashcards = [], quiz = [] } = {}) => {
+    const safeFlashcards = Array.isArray(flashcards)
+        ? flashcards.map(normalizeFlashcardForClient).filter(isValidNormalizedFlashcard)
+        : [];
+    const safeQuiz = Array.isArray(quiz)
+        ? quiz.map(normalizeQuizQuestion).filter(isValidNormalizedQuizQuestion)
+        : [];
+
+    return {
+        ...deck,
+        sourceText: deck.source_text || deck.sourceText || '',
+        flashcards: safeFlashcards,
+        quiz: safeQuiz,
+        question_count: deck.question_count ?? safeQuiz.length
+    };
+};
 
 module.exports = {
     normalizeFlashcardForClient,

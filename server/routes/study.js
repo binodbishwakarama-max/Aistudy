@@ -7,10 +7,12 @@ const { aiLimiter } = require('../middleware/rateLimiter');
 const {
     normalizeDeckResponse,
     normalizeFlashcardForClient,
-    prepareStudySetForSave
+    normalizeQuizQuestionForStorage,
+    prepareStudySetForSave,
+    validateQuizQuestions
 } = require('../utils/studyContracts');
 const { logger } = require('../utils/logger');
-const { embedText, generateText } = require('../services/aiService');
+const { embedBatch, embedText, generateText, mapAiErrorToHttp } = require('../services/aiService');
 const { extractStructuredJson } = require('../utils/aiPayloads');
 
 const router = express.Router();
@@ -43,10 +45,32 @@ const normalizeQuizRowsForClient = (rows = []) => rows.map((row) => ({
     explanation: row.explanation
 }));
 
+const FLASHCARD_PUBLIC_COLUMNS = [
+    'id',
+    'deck_id',
+    'front',
+    'back',
+    'explanation',
+    'topics',
+    'source_excerpt',
+    'source_section',
+    'next_review_at',
+    'srs_interval',
+    'srs_ease_factor',
+    'srs_repetitions',
+    'created_at'
+].join(', ');
+
+const createHttpError = (statusCode, message) => {
+    const err = new Error(message);
+    err.statusCode = statusCode;
+    return err;
+};
+
 const fetchQuizRowsForDeck = async (deckId) => {
     const { data, error } = await supabase
         .from('quiz_questions')
-        .select('*')
+        .select('id, deck_id, prompt, options, correct_index, explanation, created_at')
         .eq('deck_id', deckId)
         .order('created_at', { ascending: true });
 
@@ -54,12 +78,134 @@ const fetchQuizRowsForDeck = async (deckId) => {
     return data || [];
 };
 
+/**
+ * Safely replace quiz questions on an owned deck using insert-before-delete
+ * so existing quiz rows are preserved if validation or insertion fails.
+ */
+const replaceDeckQuiz = async ({ deckId, userId, quiz = [] }) => {
+    const validatedQuiz = validateQuizQuestions(quiz);
+    const quizToInsert = validatedQuiz.map((question) => ({
+        deck_id: deckId,
+        ...normalizeQuizQuestionForStorage(question)
+    }));
+
+    const { data: deck, error: deckError } = await supabase
+        .from('decks')
+        .select('id, user_id, question_count')
+        .eq('id', deckId)
+        .single();
+
+    if (deckError) {
+        if (deckError.code === 'PGRST116') {
+            throw createHttpError(404, 'Study set not found.');
+        }
+        throw deckError;
+    }
+
+    if (deck.user_id !== userId) {
+        throw createHttpError(403, 'Unauthorized');
+    }
+
+    const { data: existingRows, error: existingError } = await supabase
+        .from('quiz_questions')
+        .select('id')
+        .eq('deck_id', deckId);
+
+    if (existingError) throw existingError;
+
+    const oldIds = (existingRows || []).map((row) => row.id).filter(Boolean);
+    const previousCount = deck.question_count ?? oldIds.length;
+
+    const { data: insertedRows, error: insertError } = await supabase
+        .from('quiz_questions')
+        .insert(quizToInsert)
+        .select('id');
+
+    if (insertError) throw insertError;
+
+    const insertedIds = (insertedRows || []).map((row) => row.id).filter(Boolean);
+
+    const rollbackInserted = async () => {
+        if (insertedIds.length === 0) return;
+        const { error: cleanupError } = await supabase
+            .from('quiz_questions')
+            .delete()
+            .eq('deck_id', deckId)
+            .in('id', insertedIds);
+
+        if (cleanupError) {
+            logger.error('Rollback cleanup of newly inserted quiz questions failed', {
+                deckId,
+                reason: cleanupError.message
+            });
+        }
+    };
+
+    const { error: countError } = await supabase
+        .from('decks')
+        .update({ question_count: quizToInsert.length })
+        .eq('id', deckId)
+        .eq('user_id', userId);
+
+    if (countError) {
+        await rollbackInserted();
+        throw countError;
+    }
+
+    if (oldIds.length > 0) {
+        const { error: deleteError } = await supabase
+            .from('quiz_questions')
+            .delete()
+            .eq('deck_id', deckId)
+            .in('id', oldIds);
+
+        if (deleteError) {
+            const { error: revertCountError } = await supabase
+                .from('decks')
+                .update({ question_count: previousCount })
+                .eq('id', deckId)
+                .eq('user_id', userId);
+
+            if (revertCountError) {
+                logger.error('Failed to revert deck question_count during quiz replacement rollback', {
+                    deckId,
+                    reason: revertCountError.message
+                });
+            }
+
+            await rollbackInserted();
+            throw deleteError;
+        }
+    }
+
+    return {
+        deckId,
+        questionCount: quizToInsert.length
+    };
+};
+
 router.post('/save', aiLimiter, async (req, res) => {
     let userSupabase;
     let createdDeckId = null;
 
     try {
-        const { title, originalText, flashcards = [], quiz = [] } = req.body;
+        const { deckId = null, title, originalText, flashcards = [], quiz = [] } = req.body;
+
+        if (deckId) {
+            const result = await replaceDeckQuiz({
+                deckId,
+                userId: req.user.id,
+                quiz
+            });
+
+            return res.json({
+                success: true,
+                deckId: result.deckId,
+                questionCount: result.questionCount,
+                message: 'Updated study set!'
+            });
+        }
+
         const token = req.headers.authorization?.split(' ')[1];
         const preparedStudySet = prepareStudySetForSave({ flashcards, quiz });
         userSupabase = createAuthedSupabaseClient(token);
@@ -80,30 +226,19 @@ router.post('/save', aiLimiter, async (req, res) => {
         if (deckError) throw deckError;
         createdDeckId = deck.id;
 
-        const cardsToInsert = await Promise.all(preparedStudySet.flashcards.map(async (card) => {
-            let embedding = null;
-            try {
-                // Combine text for a rich semantic representation
-                const contentText = `${card.front || ''} ${card.back || ''} ${card.explanation || ''}`.trim();
-                if (contentText) {
-                    // embedText returns a 768-dimensional array, which Supabase/pgvector natively accepts
-                    embedding = `[${(await embedText(contentText)).join(',')}]`;
-                }
-            } catch (err) {
-                logger.warn('Failed to generate embedding for flashcard, skipping vector injection', { reason: err.message });
-                // We proceed without embedding so the flashcard itself doesn't fail to save
-            }
-
-            return {
-                deck_id: deck.id,
-                front: card.front,
-                back: card.back,
-                explanation: card.explanation,
-                topics: card.topics || [],
-                source_excerpt: card.source_excerpt || null,
-                source_section: card.source_section || null,
-                embedding 
-            };
+        const cardTexts = preparedStudySet.flashcards.map((card) => (
+            `${card.front || ''} ${card.back || ''} ${card.explanation || ''}`.trim()
+        ));
+        const embeddings = await embedBatch(cardTexts);
+        const cardsToInsert = preparedStudySet.flashcards.map((card, index) => ({
+            deck_id: deck.id,
+            front: card.front,
+            back: card.back,
+            explanation: card.explanation,
+            topics: card.topics || [],
+            source_excerpt: card.source_excerpt || null,
+            source_section: card.source_section || null,
+            embedding: Array.isArray(embeddings[index]) ? `[${embeddings[index].join(',')}]` : null
         }));
 
         if (cardsToInsert.length > 0) {
@@ -156,14 +291,40 @@ router.post('/save', aiLimiter, async (req, res) => {
             reason: error.message
         });
 
-        const statusCode = /required|must include|must be an array|not supported|missing/i.test(error.message)
-            ? 400
-            : 500;
+        const isValidationError = /required|must include|must be an array|not supported|missing/i.test(error.message);
+        const statusCode = error.statusCode || (isValidationError ? 400 : 500);
+        const clientError = statusCode < 500 ? error.message : 'Failed to save study set.';
 
-        res.status(statusCode).json({
-            error: error.message,
-            details: error.details || 'Check server logs'
+        res.status(statusCode).json({ error: clientError });
+    }
+});
+
+router.put('/deck/:id/quiz', async (req, res) => {
+    try {
+        const result = await replaceDeckQuiz({
+            deckId: req.params.id,
+            userId: req.user.id,
+            quiz: req.body?.quiz
         });
+
+        res.json({
+            success: true,
+            deckId: result.deckId,
+            questionCount: result.questionCount,
+            message: 'Quiz saved to study set!'
+        });
+    } catch (error) {
+        logger.error('Update deck quiz failed', {
+            deckId: req.params.id,
+            code: error.code,
+            reason: error.message
+        });
+
+        const isValidationError = /required|must include|must be an array/i.test(error.message);
+        const statusCode = error.statusCode || (isValidationError ? 400 : 500);
+        const clientError = statusCode < 500 ? error.message : 'Failed to save quiz to study set.';
+
+        res.status(statusCode).json({ error: clientError });
     }
 });
 
@@ -193,7 +354,12 @@ router.get('/deck/:id', async (req, res) => {
             .eq('id', id)
             .single();
 
-        if (deckError) throw deckError;
+        if (deckError) {
+            if (deckError.code === 'PGRST116') {
+                return res.status(404).json({ error: 'Study set not found.' });
+            }
+            throw deckError;
+        }
 
         if (deck.user_id !== req.user.id) {
             return res.status(403).json({ error: 'Unauthorized' });
@@ -201,7 +367,7 @@ router.get('/deck/:id', async (req, res) => {
 
         const { data: flashcards, error: cardsError } = await supabase
             .from('flashcards')
-            .select('*')
+            .select(FLASHCARD_PUBLIC_COLUMNS)
             .eq('deck_id', id);
 
         if (cardsError) throw cardsError;
@@ -224,11 +390,16 @@ router.post('/review', async (req, res) => {
 
         const { data: card, error: fetchError } = await supabase
             .from('flashcards')
-            .select('*')
+            .select('id, deck_id, srs_interval, srs_ease_factor, srs_repetitions')
             .eq('id', cardId)
             .single();
 
-        if (fetchError) throw fetchError;
+        if (fetchError) {
+            if (fetchError.code === 'PGRST116') {
+                return res.status(404).json({ error: 'Flashcard not found.' });
+            }
+            throw fetchError;
+        }
 
         const { data: deck, error: deckError } = await supabase
             .from('decks')
@@ -236,7 +407,12 @@ router.post('/review', async (req, res) => {
             .eq('id', card.deck_id)
             .single();
 
-        if (deckError) throw deckError;
+        if (deckError) {
+            if (deckError.code === 'PGRST116') {
+                return res.status(404).json({ error: 'Study set not found.' });
+            }
+            throw deckError;
+        }
 
         if (deck.user_id !== req.user.id) {
             return res.status(403).json({ error: 'Unauthorized' });
@@ -299,11 +475,16 @@ const getUserDeckIds = async (userId) => {
 const assertCardOwnership = async (cardId, userId) => {
     const { data: card, error: cardError } = await supabase
         .from('flashcards')
-        .select('*')
+        .select(FLASHCARD_PUBLIC_COLUMNS)
         .eq('id', cardId)
         .single();
 
-    if (cardError) throw cardError;
+    if (cardError) {
+        if (cardError.code === 'PGRST116') {
+            throw createHttpError(404, 'Flashcard not found.');
+        }
+        throw cardError;
+    }
 
     const { data: deck, error: deckError } = await supabase
         .from('decks')
@@ -311,11 +492,14 @@ const assertCardOwnership = async (cardId, userId) => {
         .eq('id', card.deck_id)
         .single();
 
-    if (deckError) throw deckError;
+    if (deckError) {
+        if (deckError.code === 'PGRST116') {
+            throw createHttpError(404, 'Study set not found.');
+        }
+        throw deckError;
+    }
     if (deck.user_id !== userId) {
-        const authError = new Error('Unauthorized');
-        authError.statusCode = 403;
-        throw authError;
+        throw createHttpError(403, 'Unauthorized');
     }
 
     return { card, deck };
@@ -361,17 +545,32 @@ ${contextSnippet}`;
     const generation = await generateText({
         prompt,
         systemInstruction: 'You output strict JSON only. No markdown fences.',
+        responseFormat: 'json',
     });
 
-    const parsed = extractStructuredJson(generation.text);
+    let parsed;
+    try {
+        parsed = extractStructuredJson(generation.text);
+    } catch (parseError) {
+        const invalidError = new Error('AI returned malformed regenerated card.');
+        invalidError.statusCode = 502;
+        invalidError.code = 'AI_INVALID_PAYLOAD';
+        throw invalidError;
+    }
+
     const cardData = Array.isArray(parsed) ? parsed[0] : parsed;
-    if (!cardData?.question && !cardData?.front) {
-        throw new Error('AI returned invalid regenerated card.');
+    const nextFront = (cardData?.question || cardData?.front || '').trim();
+    const nextBack = (cardData?.answer || cardData?.back || '').trim();
+    if (!nextFront || !nextBack) {
+        const invalidError = new Error('AI returned invalid regenerated card.');
+        invalidError.statusCode = 502;
+        invalidError.code = 'AI_INVALID_PAYLOAD';
+        throw invalidError;
     }
 
     return {
-        front: (cardData.question || cardData.front || '').trim(),
-        back: (cardData.answer || cardData.back || '').trim(),
+        front: nextFront,
+        back: nextBack,
         explanation: (cardData.explanation || '').trim(),
         topics: Array.isArray(cardData.topics) ? cardData.topics : [],
         source_excerpt: (cardData.sourceExcerpt || cardData.source_excerpt || '').trim(),
@@ -529,7 +728,7 @@ router.patch('/card/:id', async (req, res) => {
             .from('flashcards')
             .update(updates)
             .eq('id', id)
-            .select()
+            .select(FLASHCARD_PUBLIC_COLUMNS)
             .single();
 
         if (error) throw error;
@@ -538,7 +737,7 @@ router.patch('/card/:id', async (req, res) => {
     } catch (error) {
         const status = error.statusCode || 500;
         logger.error('Update flashcard failed', { reason: error.message });
-        res.status(status).json({ error: error.message });
+        res.status(status).json({ error: status < 500 ? error.message : 'Failed to update flashcard.' });
     }
 });
 
@@ -560,16 +759,19 @@ router.post('/card/:id/regenerate', aiLimiter, async (req, res) => {
             .from('flashcards')
             .update(updates)
             .eq('id', id)
-            .select()
+            .select(FLASHCARD_PUBLIC_COLUMNS)
             .single();
 
         if (error) throw error;
 
         res.json({ success: true, card: normalizeFlashcardForClient(data), deckId: deck.id });
     } catch (error) {
-        const status = error.statusCode || 500;
-        logger.error('Regenerate flashcard failed', { reason: error.message });
-        res.status(status).json({ error: error.message });
+        logger.error('Regenerate flashcard failed', { reason: error.message, code: error.code });
+        if (error.statusCode === 400 || error.statusCode === 403 || error.statusCode === 404) {
+            return res.status(error.statusCode).json({ error: error.message });
+        }
+        const mapped = mapAiErrorToHttp(error, 'Failed to regenerate flashcard.');
+        res.status(mapped.status).json({ error: mapped.error });
     }
 });
 
@@ -587,14 +789,19 @@ router.post('/regenerate-weak', aiLimiter, async (req, res) => {
             .eq('id', deckId)
             .single();
 
-        if (deckError) throw deckError;
+        if (deckError) {
+            if (deckError.code === 'PGRST116') {
+                return res.status(404).json({ error: 'Study set not found.' });
+            }
+            throw deckError;
+        }
         if (deck.user_id !== req.user.id) {
             return res.status(403).json({ error: 'Unauthorized' });
         }
 
         let query = supabase
             .from('flashcards')
-            .select('*')
+            .select(FLASHCARD_PUBLIC_COLUMNS)
             .eq('deck_id', deckId);
 
         if (Array.isArray(cardIds) && cardIds.length > 0) {
@@ -627,7 +834,7 @@ router.post('/regenerate-weak', aiLimiter, async (req, res) => {
                     ...(embedding ? { embedding } : {}),
                 })
                 .eq('id', card.id)
-                .select()
+                .select(FLASHCARD_PUBLIC_COLUMNS)
                 .single();
 
             if (error) throw error;
@@ -636,8 +843,9 @@ router.post('/regenerate-weak', aiLimiter, async (req, res) => {
 
         res.json({ success: true, cards: regeneratedCards });
     } catch (error) {
-        logger.error('Regenerate weak cards failed', { reason: error.message });
-        res.status(500).json({ error: error.message });
+        logger.error('Regenerate weak cards failed', { reason: error.message, code: error.code });
+        const mapped = mapAiErrorToHttp(error, 'Failed to regenerate weak cards.');
+        res.status(mapped.status).json({ error: mapped.error });
     }
 });
 
@@ -651,7 +859,12 @@ router.delete('/deck/:id', async (req, res) => {
             .eq('id', id)
             .single();
 
-        if (deckError) throw deckError;
+        if (deckError) {
+            if (deckError.code === 'PGRST116') {
+                return res.status(404).json({ error: 'Study set not found.' });
+            }
+            throw deckError;
+        }
 
         if (deck.user_id !== req.user.id) {
             return res.status(403).json({ error: 'Unauthorized' });

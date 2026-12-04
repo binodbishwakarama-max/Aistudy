@@ -20,6 +20,10 @@ router.get('/:id', async (req, res) => {
             return res.status(404).json({ error: 'Job not found' });
         }
 
+        if (!job.data?.userId || job.data.userId !== req.user.id) {
+            return res.status(403).json({ error: 'Unauthorized' });
+        }
+
         const state = await job.getState();
         const progress = job.progress;
         

@@ -133,3 +133,37 @@ test('normalizeDeckResponse returns a client-safe payload', () => {
     assert.equal(response.quiz[0].question, 'What is ATP?');
     assert.equal(response.question_count, 3);
 });
+
+test('normalizeDeckResponse drops malformed saved rows instead of crashing deck loads', () => {
+    const response = normalizeDeckResponse({
+        deck: { id: 'deck-2', title: 'Mixed Deck' },
+        flashcards: [
+            { id: 'card-ok', front: 'Valid Q', back: 'Valid A' },
+            { id: 'card-bad', front: 'Missing answer', back: '   ' }
+        ],
+        quiz: [
+            {
+                question: 'Valid quiz?',
+                options: ['A', 'B', 'C', 'D'],
+                correctIndex: 1,
+                explanation: 'B is right.'
+            },
+            {
+                question: 'Broken options?',
+                options: ['Only one', '  ', ''],
+                correctIndex: 0
+            },
+            {
+                question: 'Out of bounds index?',
+                options: ['A', 'B', 'C', 'D'],
+                correctIndex: 9
+            }
+        ]
+    });
+
+    assert.equal(response.flashcards.length, 1);
+    assert.equal(response.flashcards[0].id, 'card-ok');
+    assert.equal(response.quiz.length, 1);
+    assert.equal(response.quiz[0].question, 'Valid quiz?');
+    assert.equal(response.question_count, 1);
+});

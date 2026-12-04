@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-hot-toast';
 import { getStudyHistory, deleteDeck } from '../services/api';
 import { useStudy } from '../context/StudyContext';
 import { ArrowRight, Clock, FolderOpen, Trash2 } from 'lucide-react';
@@ -11,32 +12,48 @@ const StudyLibrary = ({ onSelect }) => {
   const navigate = useNavigate();
   const [decks, setDecks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
-    fetchHistory();
-  }, [refreshLibrary]);
+    let active = true;
 
-  const fetchHistory = async () => {
-    try {
-      const history = await getStudyHistory();
-      setDecks(history || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const loadHistory = async () => {
+      try {
+        const history = await getStudyHistory();
+        if (active) setDecks(history || []);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadHistory();
+    return () => {
+      active = false;
+    };
+  }, [refreshLibrary]);
 
   const handleLoad = async (id) => {
     await loadDeck(id);
     if (onSelect) onSelect('flashcards');
   };
 
-  const handleDelete = async (event, id) => {
-    event.stopPropagation();
-    if (window.confirm('Are you sure you want to delete this study set?')) {
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this study set?')) {
+      return;
+    }
+
+    setDeletingId(id);
+    try {
       await deleteDeck(id);
       setDecks((prev) => prev.filter((deck) => deck.id !== id));
+      toast.success('Study set deleted.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to delete study set.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -70,39 +87,45 @@ const StudyLibrary = ({ onSelect }) => {
   return (
     <div className="space-y-2">
       {decks.map((deck) => (
-        <button
+        <div
           key={deck.id}
-          type="button"
-          onClick={() => handleLoad(deck.id)}
-          className="group flex w-full items-start gap-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-surface)] px-5 py-4 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]"
+          className="group flex w-full items-center gap-2 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-surface)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]"
         >
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-              <span className="inline-flex items-center gap-1">
-                <Clock size={12} />
-                {format(new Date(deck.created_at), 'MMM d, yyyy')}
-              </span>
-              <span>·</span>
-              <span>{deck.card_count ?? deck.flashcards?.length ?? 0} cards</span>
+          <button
+            type="button"
+            onClick={() => handleLoad(deck.id)}
+            className="flex min-w-0 flex-1 items-start justify-between gap-4 px-5 py-4 text-left"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <Clock size={12} />
+                  {format(new Date(deck.created_at), 'MMM d, yyyy')}
+                </span>
+                <span>·</span>
+                <span>{deck.card_count ?? deck.flashcards?.length ?? 0} cards</span>
+              </div>
+              <h3 className="mt-2 font-semibold text-[var(--text-primary)] line-clamp-1">{deck.title}</h3>
+              <p className="mt-1 text-sm text-[var(--text-secondary)] line-clamp-2">
+                {deck.description || 'No description'}
+              </p>
             </div>
-            <h3 className="mt-2 font-semibold text-[var(--text-primary)] line-clamp-1">{deck.title}</h3>
-            <p className="mt-1 text-sm text-[var(--text-secondary)] line-clamp-2">
-              {deck.description || 'No description'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
+            <ArrowRight size={16} className="mt-1 flex-shrink-0 text-[var(--text-muted)]" />
+          </button>
+
+          <div className="pr-3">
             <button
               type="button"
-              onClick={(event) => handleDelete(event, deck.id)}
-              className="rounded-full p-2 text-[var(--text-muted)] opacity-0 transition-opacity hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] group-hover:opacity-100"
+              onClick={() => handleDelete(deck.id)}
+              disabled={deletingId === deck.id}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-muted)] opacity-100 transition-opacity hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:opacity-100 disabled:opacity-40 xl:opacity-50 xl:group-hover:opacity-100"
               title="Delete deck"
-              aria-label="Delete deck"
+              aria-label={`Delete ${deck.title}`}
             >
               <Trash2 size={16} />
             </button>
-            <ArrowRight size={16} className="text-[var(--text-muted)]" />
           </div>
-        </button>
+        </div>
       ))}
     </div>
   );
