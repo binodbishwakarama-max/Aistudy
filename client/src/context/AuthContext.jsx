@@ -143,8 +143,12 @@ export const AuthProvider = ({ children }) => {
             throw error;
         }
 
-        toast.success("Account created! Please check your email.");
-        return data.user;
+        if (data.session) {
+            toast.success('Account created! Welcome to MindFlow.');
+        } else {
+            toast.success('Account created! Check your email to verify, then sign in.');
+        }
+        return { user: data.user, session: data.session };
     };
 
     const logout = async () => {
@@ -154,13 +158,16 @@ export const AuthProvider = ({ children }) => {
         setUser(null);
     };
 
-    const loginWithGoogle = async () => {
+    const loginWithGoogle = async (redirectPath = '/dashboard') => {
         try {
             const client = requireSupabase();
+            const safePath = typeof redirectPath === 'string' && redirectPath.startsWith('/') && !redirectPath.startsWith('//')
+                ? redirectPath
+                : '/dashboard';
             const { error } = await client.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
-                    redirectTo: `${window.location.origin}/dashboard`
+                    redirectTo: `${window.location.origin}${safePath}`
                 }
             });
             if (error) {

@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { Toaster } from 'react-hot-toast';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -39,9 +40,10 @@ const RouteFallback = () => (
 
 function App() {
   return (
-    <AuthProvider>
-      <GamificationProvider>
-        <StudyProvider>
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <GamificationProvider>
+          <StudyProvider>
           <Toaster
             position="top-center"
             containerStyle={{ top: 'calc(0.75rem + var(--safe-area-top))' }}
@@ -93,6 +95,7 @@ function App() {
         </StudyProvider>
       </GamificationProvider>
     </AuthProvider>
+  </MotionConfig>
   );
 }
 

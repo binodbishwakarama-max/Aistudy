@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import BrandMark from '../components/BrandMark';
 import Button from '../components/ui/Button';
 import InputField from '../components/ui/InputField';
+import { buildAuthLink, getAuthRedirectPath, getSubjectParam } from '../utils/authRedirect';
 
 const emailError = (value) => {
   if (!value.trim()) return 'Email is required.';
@@ -17,8 +18,6 @@ const passwordError = (value) => {
   if (value.length < 8) return 'Password should be at least 8 characters.';
   return '';
 };
-
-const valueOrEmpty = (value) => (value ? value : '');
 
 const GoogleIcon = () => (
   <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -35,9 +34,12 @@ const Login = () => {
   const [touched, setTouched] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const { login, loginWithGoogle, authError, user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const redirectTarget = useMemo(() => getAuthRedirectPath(location, '/dashboard'), [location]);
+  const subjectCode = useMemo(() => getSubjectParam(location.search), [location.search]);
 
   const fieldErrors = useMemo(
     () => ({
@@ -47,25 +49,28 @@ const Login = () => {
     [email, password, touched],
   );
 
-  const formError = authError || fieldErrors.email || fieldErrors.password;
-
   if (!loading && user) {
-    return <Navigate to={location.state?.from?.pathname || '/dashboard'} replace />;
+    return <Navigate to={redirectTarget} replace />;
   }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    setSubmitError('');
     setTouched({ email: true, password: true });
     if (emailError(email) || passwordError(password)) return;
 
     setSubmitting(true);
     try {
       await login(email, password);
-      navigate(location.state?.from?.pathname || '/dashboard');
+      navigate(redirectTarget, { replace: true });
+    } catch (error) {
+      setSubmitError(error?.message || 'Unable to sign in right now. Please check your credentials.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  const bannerError = submitError || authError;
 
   return (
     <div className="app-shell">
@@ -79,12 +84,14 @@ const Login = () => {
           Welcome back
         </h1>
         <p className="mt-3 text-base leading-7 text-[var(--text-secondary)]">
-          Sign in to continue your study sessions.
+          {subjectCode
+            ? `Sign in to turn your ${subjectCode} study guide into flashcards and quizzes.`
+            : 'Sign in to continue your study sessions.'}
         </p>
 
-        {valueOrEmpty(formError) && touched.email && touched.password && (
-          <div className="mt-6 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
-            {formError}
+        {bannerError && (
+          <div role="alert" className="mt-6 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+            {bannerError}
           </div>
         )}
 
@@ -137,14 +144,14 @@ const Login = () => {
             </div>
           </div>
 
-          <Button variant="secondary" className="mt-4 w-full justify-center" onClick={loginWithGoogle} leftIcon={GoogleIcon}>
+          <Button variant="secondary" className="mt-4 w-full justify-center" onClick={() => loginWithGoogle(redirectTarget)} leftIcon={GoogleIcon}>
             Continue with Google
           </Button>
         </div>
 
         <p className="mt-8 text-center text-sm text-[var(--text-muted)]">
           New here?{' '}
-          <Link to="/register" className="font-semibold text-[var(--accent)]">
+          <Link to={buildAuthLink('/register', { redirect: redirectTarget, subject: subjectCode })} className="font-semibold text-[var(--accent)]">
             Create an account
           </Link>
         </p>

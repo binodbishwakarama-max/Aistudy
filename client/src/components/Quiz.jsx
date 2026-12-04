@@ -1,13 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion as Motion } from 'framer-motion';
 import { useGamification } from '../context/GamificationContext';
-import { ArrowRight, Check, Clock, Shuffle, X } from 'lucide-react';
+import { ArrowRight, Brain, Check, Clock, Layers, Shuffle, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { getDueSummary, recordStudySession } from '../services/api';
 import { playSound } from '../utils/soundEngine';
 import SessionSummary from './SessionSummary';
 
-const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
+const Quiz = ({
+  questions,
+  deckId = null,
+  isDemoMode = false,
+  onReviewFlashcards = null,
+  onStartAdaptive = null,
+}) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
   const [isAnswered, setIsAnswered] = useState(false);
@@ -29,11 +35,15 @@ const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
   const { addXP, updateStreak } = useGamification();
 
   useEffect(() => {
+    setShuffledQuestions(questions);
+  }, [questions]);
+
+  useEffect(() => {
     startTimeRef.current = Date.now();
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - startTimeRef.current) / 1000));
     }, 1000);
-    return () => clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, [currentIndex]);
 
   const recordSession = useCallback(async (finalScore, totalQuestions) => {
@@ -95,7 +105,7 @@ const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
   };
 
   const handleOptionClick = useCallback((index) => {
-    if (isAnswered) return;
+    if (isAnswered || !currentQuestion) return;
 
     const timeTaken = elapsedSeconds;
     const isCorrect = index === currentQuestion.correctIndex;
@@ -144,7 +154,13 @@ const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
     const handleKeyDown = (event) => {
       if (showResults) return;
       const target = event.target;
-      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+      if (
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT'
+      ) {
+        return;
+      }
 
       if (!isAnswered && event.key >= '1' && event.key <= '4') {
         const optionIndex = Number(event.key) - 1;
@@ -181,8 +197,23 @@ const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
           { label: 'Avg per question', value: `${avgTime}s` },
         ]}
         dueTomorrow={dueTomorrow}
+        isDemoMode={isDemoMode}
         onRestart={restartQuiz}
-        restartLabel="Try again"
+        restartLabel="Try quiz again"
+        primaryAction={
+          onReviewFlashcards
+            ? {
+                label: isDemoMode ? 'Review sample flashcards' : 'Review flashcards',
+                icon: Layers,
+                onClick: onReviewFlashcards,
+              }
+            : null
+        }
+        secondaryActions={
+          !isDemoMode && onStartAdaptive
+            ? [{ label: 'Adaptive drill', icon: Brain, onClick: onStartAdaptive }]
+            : []
+        }
       />
     );
   }
@@ -192,7 +223,11 @@ const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
   return (
     <div className="study-session mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button onClick={isShuffled ? resetOrder : shuffleQuestions} className="secondary-button px-4 py-2 text-sm">
+        <button
+          type="button"
+          onClick={isShuffled ? resetOrder : shuffleQuestions}
+          className="secondary-button px-4 py-2 text-sm"
+        >
           <Shuffle size={16} />
           {isShuffled ? 'Reset order' : 'Shuffle'}
         </button>
@@ -205,75 +240,113 @@ const Quiz = ({ questions, deckId = null, isDemoMode = false }) => {
             <Clock size={14} className="text-[var(--accent)]" />
             <span className="font-mono">{elapsedSeconds}s</span>
           </div>
-          <div className="hidden text-xs text-[var(--text-muted)] sm:block">
-            1–4 answer · Enter next
+          <div className="hidden items-center gap-1.5 text-xs text-[var(--text-muted)] sm:flex">
+            <kbd className="kbd-chip">1–4</kbd>
+            <span>answer</span>
+            <span>·</span>
+            <kbd className="kbd-chip">↵</kbd>
+            <span>next</span>
           </div>
         </div>
       </div>
 
-      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-        <div className="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style={{ width: `${progress}%` }} />
+      <div
+        className="h-2 overflow-hidden rounded-full bg-[var(--bg-elevated)]"
+        role="progressbar"
+        aria-label="Quiz progress"
+        aria-valuemin={1}
+        aria-valuemax={shuffledQuestions.length}
+        aria-valuenow={currentIndex + 1}
+      >
+        <div
+          className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+          style={{ width: `${progress}%` }}
+        />
       </div>
 
-      <Motion.div key={currentIndex} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="section-shell p-5 sm:p-8">
-        <h3 data-testid="quiz-question" className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10">
+      <Motion.div
+        key={currentIndex}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="section-shell p-5 sm:p-8"
+      >
+        <h3
+          data-testid="quiz-question"
+          className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10"
+        >
           {currentQuestion?.question}
         </h3>
 
-        <div className="mt-6 space-y-3">
+        <div role="radiogroup" aria-label="Answer options" className="mt-6 space-y-2.5">
           {currentQuestion?.options?.map((option, index) => {
-            let stateStyles = 'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]';
+            const isSelected = selectedOption === index;
+            const isCorrectChoice = index === currentQuestion.correctIndex;
+            let stateStyles =
+              'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)]';
 
             if (isAnswered) {
-              if (index === currentQuestion.correctIndex) {
-                stateStyles = 'border-[rgba(24,128,56,0.3)] bg-[rgba(24,128,56,0.08)] text-[var(--success)]';
-              } else if (index === selectedOption) {
-                stateStyles = 'border-[rgba(217,48,37,0.3)] bg-[rgba(217,48,37,0.08)] text-[var(--danger)]';
+              if (isCorrectChoice) {
+                stateStyles =
+                  'border-[rgba(36,138,61,0.35)] bg-[var(--success-soft)] text-[var(--text-primary)]';
+              } else if (isSelected) {
+                stateStyles =
+                  'border-[rgba(215,0,21,0.3)] bg-[var(--danger-soft)] text-[var(--danger)]';
               } else {
-                stateStyles = 'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] opacity-60';
+                stateStyles = 'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] opacity-65';
               }
             }
 
             return (
-              <Motion.button
+              <button
                 key={index}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
                 onClick={() => handleOptionClick(index)}
                 disabled={isAnswered}
-                whileHover={!isAnswered ? { scale: 1.02 } : {}}
-                whileTap={!isAnswered ? { scale: 0.98 } : {}}
-                className={`w-full min-h-[44px] rounded-2xl border px-4 py-3 text-left transition-mindflow sm:py-4 ${stateStyles}`}
+                className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:py-3.5 ${stateStyles}`}
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium">
-                    <span className="mr-2 text-[var(--text-muted)]">{index + 1}.</span>
-                    {option}
-                  </span>
-                  {isAnswered && index === currentQuestion.correctIndex && <Check className="text-[var(--success)]" size={18} />}
-                  {isAnswered && index === selectedOption && index !== currentQuestion.correctIndex && (
-                    <X className="text-[var(--danger)]" size={18} />
-                  )}
+                <div className="flex items-start gap-3">
+                  <kbd className="kbd-chip mt-0.5 flex-shrink-0">{index + 1}</kbd>
+                  <span className="text-sm font-medium leading-6 sm:text-base">{option}</span>
                 </div>
-              </Motion.button>
+                {isAnswered && isCorrectChoice && (
+                  <Check className="flex-shrink-0 text-[var(--success)]" size={18} />
+                )}
+                {isAnswered && isSelected && !isCorrectChoice && (
+                  <X className="flex-shrink-0 text-[var(--danger)]" size={18} />
+                )}
+              </button>
             );
           })}
         </div>
 
         {isAnswered && currentQuestion?.explanation && (
-          <Motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mt-6 rounded-2xl bg-[var(--bg-elevated)] p-4">
+          <Motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-6 rounded-2xl bg-[var(--bg-elevated)] p-4"
+          >
             <p className="text-sm leading-7 text-[var(--text-secondary)]">
-              <span className="font-semibold text-[var(--text-primary)]">Explanation:</span> {currentQuestion.explanation}
+              <span className="font-semibold text-[var(--text-primary)]">Explanation: </span>
+              {currentQuestion.explanation}
             </p>
           </Motion.div>
         )}
       </Motion.div>
 
       {isAnswered && (
-        <Motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end">
+        <Motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex justify-end"
+        >
           <Motion.button
+            type="button"
             onClick={nextQuestion}
             className="primary-button w-full justify-center px-6 sm:w-auto"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
           >
             {currentIndex < shuffledQuestions.length - 1 ? 'Next question' : 'See results'}
             <ArrowRight size={18} />

@@ -8,8 +8,8 @@ const variantClasses = {
   dark: 'bg-[var(--text-primary)] border-transparent text-white',
 };
 
-const Card = ({ as: Tag = 'div', className = '', variant = 'default', children, ...props }) => (
-  <Tag className={cn('ui-card', variantClasses[variant] || variantClasses.default, className)} {...props}>
+const Card = ({ as: Tag = 'div', className = '', variant = 'default', children, ref, ...props }) => (
+  <Tag ref={ref} className={cn('ui-card', variantClasses[variant] || variantClasses.default, className)} {...props}>
     {children}
   </Tag>
 );

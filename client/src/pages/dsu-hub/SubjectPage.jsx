@@ -1,35 +1,36 @@
-import React, { useState } from 'react';
-import { Link, useParams, Navigate } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
-  ChevronRight,
-  BookOpen,
-  FileText,
-  Download,
-  ExternalLink,
-  Sparkles,
-  Zap,
-  CheckCircle2,
-  AlertCircle,
-  Lightbulb,
-  Tag,
-  ArrowRight,
-  Share2,
-  Video,
-  HelpCircle,
-  ChevronDown,
-  ChevronUp,
   Award,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Clock,
+  ExternalLink,
+  FileText,
   Flame,
-  GraduationCap
+  GraduationCap,
+  KeyRound,
+  Layers,
+  Lightbulb,
+  Share2,
+  Sparkles,
+  Tag,
 } from 'lucide-react';
-import { getSubject } from '../../data/dsuHubData';
 import { toast } from 'react-hot-toast';
+import { getSubject } from '../../data/dsuHubData';
+import { useAuth } from '../../context/AuthContext';
+import { buildAuthLink, savePendingStudyDraft } from '../../utils/authRedirect';
+import StudyTabs from '../../components/ui/StudyTabs';
+import EmptyState from '../../components/ui/EmptyState';
+import Button from '../../components/ui/Button';
 
 const EXAM_TYPE_LABELS = {
-  end_sem: { label: 'End Semester', bg: 'bg-[var(--success)]/10', text: 'text-[var(--success)]' },
+  end_sem: { label: 'End Semester', bg: 'bg-[var(--success-soft)]', text: 'text-[var(--success)]' },
   mid1: { label: 'Mid-Term 1 (CIA-1)', bg: 'bg-[var(--accent)]/10', text: 'text-[var(--accent)]' },
   mid2: { label: 'Mid-Term 2 (CIA-2)', bg: 'bg-[var(--accent)]/10', text: 'text-[var(--accent)]' },
-  other: { label: 'Supplementary / Model', bg: 'bg-[var(--text-muted)]/10', text: 'text-[var(--text-muted)]' },
+  other: { label: 'Supplementary / Model', bg: 'bg-[var(--bg-surface)]', text: 'text-[var(--text-secondary)]' },
 };
 
 const resolveFileUrl = (url) => {
@@ -42,27 +43,71 @@ const resolveFileUrl = (url) => {
       }
     }
   } catch {
-    // fallback
+    // Fallback to raw URL
   }
   return url;
 };
 
+const buildSubjectStudyDraft = (subject) => {
+  const { branch, semester, guidance, predictedQuestions = [] } = subject;
+  const sections = [
+    `Subject: ${subject.code} - ${subject.name} (Dayananda Sagar University, ${branch.name}, Semester ${semester.number})`,
+  ];
+
+  if (guidance?.notes) {
+    sections.push(`Overview & Syllabus Focus:\n${guidance.notes}`);
+  }
+  if (guidance?.passingTips) {
+    sections.push(`Exam Strategy:\n${guidance.passingTips}`);
+  }
+  if (guidance?.highYieldTopics?.length) {
+    sections.push(`High-Yield Exam Topics:\n- ${guidance.highYieldTopics.join('\n- ')}`);
+  }
+  if (predictedQuestions.length > 0) {
+    const formattedQuestions = predictedQuestions
+      .map((item, idx) => {
+        const meta = [item.module, item.marks ? `${item.marks} marks` : '']
+          .filter(Boolean)
+          .join(', ');
+        const lines = [`Q${idx + 1}${meta ? ` (${meta})` : ''}: ${item.question}`];
+        if (item.answerKey) {
+          lines.push(`Key points: ${item.answerKey}`);
+        }
+        return lines.join('\n');
+      })
+      .join('\n\n');
+    sections.push(`Important Exam Questions & Solution Points:\n${formattedQuestions}`);
+  }
+
+  return {
+    title: `${subject.code} — ${subject.name}`,
+    text: sections.join('\n\n').slice(0, 24000),
+    sourceLabel: `DSU Hub · ${subject.code}`,
+  };
+};
+
 const SubjectPage = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const { branchSlug, semesterNum, subjectCode } = useParams();
   const subject = getSubject(branchSlug, semesterNum, subjectCode);
+
   const [activeTab, setActiveTab] = useState('all');
   const [expandedQuestions, setExpandedQuestions] = useState({});
+
+  const studyDraft = useMemo(() => (subject ? buildSubjectStudyDraft(subject) : null), [subject]);
 
   if (!subject) {
     return <Navigate to="/dsu-hub" replace />;
   }
 
   const { branch, semester, guidance, pyqs = [], resources = [], predictedQuestions = [] } = subject;
+  const hasStudyMaterial = Boolean(guidance?.notes || guidance?.highYieldTopics?.length || predictedQuestions.length);
 
   const toggleQuestion = (index) => {
     setExpandedQuestions((prev) => ({
       ...prev,
-      [index]: !prev[index]
+      [index]: !prev[index],
     }));
   };
 
@@ -71,147 +116,185 @@ const SubjectPage = () => {
       try {
         await navigator.share({
           title: `${subject.name} (${subject.code}) PYQs & Resources - DSU Hub`,
-          text: `Question papers, predicted questions, and open-source video courses for ${subject.name} at Dayananda Sagar University.`,
+          text: `Question papers, predicted questions, and study resources for ${subject.name} at Dayananda Sagar University.`,
           url: window.location.href,
         });
+        return;
       } catch {
-        // User cancelled share
+        // Ignore user cancel
       }
-    } else {
-      await navigator.clipboard.writeText(window.location.href);
-      toast.success('Link copied to clipboard!');
+    }
+
+    try {
+      await navigator.clipboard?.writeText(window.location.href);
+      toast.success('Subject link copied.');
+    } catch {
+      toast.error('Unable to copy link from this browser.');
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)] pb-24">
-      {/* Header & Breadcrumb */}
-      <header className="border-b border-[var(--border)] bg-[var(--bg-surface)] py-6 px-4 sm:px-10 sm:py-10">
-        <div className="mx-auto max-w-5xl">
-          {/* Breadcrumbs */}
-          <nav className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)] mb-3 sm:mb-4" aria-label="Breadcrumb">
-            <Link to="/dsu-hub" className="hover:text-[var(--text-primary)] transition-colors">DSU Hub</Link>
-            <ChevronRight size={12} />
-            <Link to={`/dsu-hub/${branch.slug}`} className="hover:text-[var(--text-primary)] transition-colors">{branch.shortName}</Link>
-            <ChevronRight size={12} />
-            <Link to={`/dsu-hub/${branch.slug}/${semester.number}`} className="hover:text-[var(--text-primary)] transition-colors">Sem {semester.number}</Link>
-            <ChevronRight size={12} />
-            <span className="font-semibold text-[var(--text-primary)] truncate max-w-[140px] sm:max-w-none">{subject.code}</span>
-          </nav>
+  const handleStartStudyingSubject = (authBasePath = '/register') => {
+    if (hasStudyMaterial && studyDraft?.text?.length >= 20) {
+      if (user) {
+        navigate('/upload', { state: { studyDraft } });
+        return;
+      }
+      savePendingStudyDraft(studyDraft);
+    }
 
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <span className="text-xs font-mono font-bold text-[var(--accent)] bg-[var(--accent)]/10 px-2.5 py-0.5 rounded">
+    if (user) {
+      navigate('/upload');
+      return;
+    }
+
+    navigate(
+      buildAuthLink(authBasePath, {
+        redirect: '/upload',
+        subject: subject.code,
+      })
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-base)] pb-24 text-[var(--text-primary)]">
+      {/* Header & Breadcrumb */}
+      <header className="border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-6 sm:px-10 sm:py-10">
+        <div className="mx-auto max-w-5xl">
+          <nav
+            className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)] sm:mb-4"
+            aria-label="Breadcrumb"
+          >
+            <Link to="/dsu-hub" className="transition-colors hover:text-[var(--text-primary)]">
+              DSU Hub
+            </Link>
+            <ChevronRight size={12} />
+            <Link
+              to={`/dsu-hub/${branch.slug}`}
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              {branch.shortName}
+            </Link>
+            <ChevronRight size={12} />
+            <Link
+              to={`/dsu-hub/${branch.slug}/${semester.number}`}
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Sem {semester.number}
+            </Link>
+            <ChevronRight size={12} />
+            <span className="max-w-[140px] truncate font-semibold text-[var(--text-primary)] sm:max-w-none">
               {subject.code}
             </span>
-            <span className="text-xs font-semibold text-[var(--text-muted)] bg-[var(--bg-elevated)] px-2.5 py-0.5 rounded">
-              {branch.shortName} • Sem {semester.number}
+          </nav>
+
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="rounded bg-[var(--accent)]/10 px-2.5 py-0.5 font-mono text-xs font-bold text-[var(--accent)]">
+              {subject.code}
             </span>
-            <span className="text-xs font-semibold text-[var(--text-muted)] bg-[var(--bg-elevated)] px-2.5 py-0.5 rounded">
+            <span className="rounded bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
+              {branch.shortName} · Sem {semester.number}
+            </span>
+            <span className="rounded bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
               {subject.credits} Credits
             </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-            <h1 className="text-xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[var(--text-primary)] leading-snug">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <h1 className="font-heading text-xl font-extrabold leading-snug tracking-tight text-[var(--text-primary)] sm:text-3xl lg:text-4xl">
               {subject.name}
             </h1>
-            <button
-              onClick={handleShare}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-all w-full sm:w-auto flex-shrink-0"
-            >
-              <Share2 size={14} />
-              <span>Share Subject</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleStartStudyingSubject('/register')}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--text-primary)] px-4 py-2 text-xs font-semibold text-[var(--bg-elevated)] transition-opacity hover:opacity-90 sm:flex-initial"
+              >
+                <Layers size={14} />
+                <span>Practice Flashcards</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleShare}
+                aria-label="Share subject page link"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Share2 size={14} />
+                <span>Share</span>
+              </button>
+            </div>
           </div>
 
-          {/* Quick Tab Navigator */}
-          <div className="flex flex-wrap gap-2 mt-6 pt-4 border-t border-[var(--border)]">
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                activeTab === 'all'
-                  ? 'bg-[var(--accent)] text-white shadow-sm'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              All Materials
-            </button>
-            <button
-              onClick={() => setActiveTab('pyqs')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                activeTab === 'pyqs'
-                  ? 'bg-[var(--accent)] text-white shadow-sm'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <FileText size={13} />
-              <span>Papers ({pyqs.length})</span>
-            </button>
-            {predictedQuestions.length > 0 && (
-              <button
-                onClick={() => setActiveTab('predicted')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  activeTab === 'predicted'
-                    ? 'bg-amber-600 text-white shadow-sm'
-                    : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <Flame size={13} className="text-amber-500" />
-                <span>Predicted Questions ({predictedQuestions.length})</span>
-              </button>
-            )}
-            {resources.length > 0 && (
-              <button
-                onClick={() => setActiveTab('resources')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  activeTab === 'resources'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <GraduationCap size={13} className="text-emerald-500" />
-                <span>Open Source Courses ({resources.length})</span>
-              </button>
-            )}
+          {/* Quick Tab Navigator (roving focus + Arrow keys) */}
+          <div className="mt-6 border-t border-[var(--border)] pt-4">
+            <StudyTabs
+              variant="pill"
+              ariaLabel="Subject material filter"
+              value={activeTab}
+              onChange={setActiveTab}
+              tabs={[
+                { id: 'all', label: 'All Materials' },
+                { id: 'pyqs', label: 'Papers', icon: FileText, badge: pyqs.length },
+                ...(predictedQuestions.length > 0
+                  ? [
+                      {
+                        id: 'predicted',
+                        label: 'Predicted Questions',
+                        icon: Flame,
+                        badge: predictedQuestions.length,
+                      },
+                    ]
+                  : []),
+                ...(resources.length > 0
+                  ? [
+                      {
+                        id: 'resources',
+                        label: 'Open Source Courses',
+                        icon: GraduationCap,
+                        badge: resources.length,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-5xl px-4 sm:px-10 pt-6 sm:pt-10 grid gap-8 lg:grid-cols-3">
+      <main className="mx-auto grid max-w-5xl gap-8 px-4 pt-6 sm:px-10 sm:pt-10 lg:grid-cols-3">
         {/* Left 2 Cols: Main Learning Materials */}
-        <div className="lg:col-span-2 space-y-8 sm:space-y-10">
-
+        <div className="space-y-8 sm:space-y-10 lg:col-span-2">
           {/* 1. Exam Guidance Block */}
           {(activeTab === 'all' || activeTab === 'pyqs') && guidance && (
-            <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5 sm:p-8 shadow-sm">
-              <div className="flex items-center gap-2 text-[var(--accent)] font-bold text-base mb-3 sm:mb-4">
+            <section className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm sm:p-8">
+              <div className="mb-3 flex items-center gap-2 text-base font-bold text-[var(--accent)] sm:mb-4">
                 <Lightbulb size={18} />
                 <h2>DSU Exam Strategy &amp; Guidance</h2>
               </div>
 
-              <div className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed space-y-3 sm:space-y-4">
+              <div className="space-y-3 text-xs leading-relaxed text-[var(--text-secondary)] sm:space-y-4 sm:text-sm">
                 <p>{guidance.notes}</p>
 
                 {guidance.passingTips && (
-                  <div className="rounded-xl border border-[rgba(24,128,56,0.2)] bg-[var(--success-soft)] p-3.5 sm:p-4 text-xs text-[var(--text-primary)]">
-                    <span className="font-bold text-[var(--success)] block mb-1">
-                      💡 High-Yield Passing Strategy:
+                  <div className="rounded-xl border border-[rgba(24,128,56,0.2)] bg-[var(--success-soft)] p-3.5 text-xs text-[var(--text-primary)] sm:p-4">
+                    <span className="mb-1 flex items-center gap-1.5 font-bold text-[var(--success)]">
+                      <CheckCircle2 size={14} />
+                      <span>High-Yield Passing Strategy</span>
                     </span>
-                    {guidance.passingTips}
+                    <p>{guidance.passingTips}</p>
                   </div>
                 )}
 
                 {guidance.highYieldTopics && guidance.highYieldTopics.length > 0 && (
                   <div className="pt-1 sm:pt-2">
-                    <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
+                    <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] sm:text-xs">
                       Most Repeated Question Topics
                     </h3>
                     <div className="flex flex-wrap gap-1.5 sm:gap-2">
                       {guidance.highYieldTopics.map((topic, i) => (
                         <span
                           key={i}
-                          className="inline-flex items-center gap-1 text-[11px] sm:text-xs rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-secondary)]"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] sm:text-xs"
                         >
                           <Tag size={10} className="text-[var(--accent)]" />
                           <span>{topic}</span>
@@ -227,58 +310,65 @@ const SubjectPage = () => {
           {/* 2. High-Probability Predicted Exam Questions */}
           {(activeTab === 'all' || activeTab === 'predicted') && predictedQuestions.length > 0 && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Flame size={20} className="text-amber-500" />
-                  <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)]">
-                    🔥 Most Predictable Exam Questions ({predictedQuestions.length})
+                  <Flame size={18} className="text-[var(--warning)]" />
+                  <h2 className="text-lg font-bold text-[var(--text-primary)] sm:text-xl">
+                    Most Predictable Exam Questions ({predictedQuestions.length})
                   </h2>
                 </div>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-500">
+                <span className="rounded bg-[var(--warning-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--warning)]">
                   High Probability
                 </span>
               </div>
 
               <div className="space-y-3">
                 {predictedQuestions.map((item, idx) => {
-                  const isExpanded = expandedQuestions[idx];
+                  const isExpanded = Boolean(expandedQuestions[idx]);
                   return (
                     <div
                       key={idx}
-                      className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-4 sm:p-5 transition-all hover:border-[var(--border-accent)]"
+                      className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-all hover:border-[var(--border-strong)] sm:p-5"
                     >
-                      <div className="flex flex-wrap items-center gap-2 mb-2">
-                        <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                      <div className="mb-2 flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-[var(--warning-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warning)]">
                           {item.probability || 'High Probability'}
                         </span>
-                        <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)]">
+                        <span className="rounded bg-[var(--accent)]/10 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
                           {item.marks} Marks
                         </span>
                         {item.module && (
-                          <span className="text-[10px] sm:text-[11px] font-medium text-[var(--text-muted)]">
+                          <span className="text-[11px] font-medium text-[var(--text-muted)]">
                             {item.module}
                           </span>
                         )}
                       </div>
 
-                      <h3 className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug">
+                      <h3 className="text-xs font-bold leading-snug text-[var(--text-primary)] sm:text-sm">
                         Q{idx + 1}. {item.question}
                       </h3>
 
                       {item.answerKey && (
-                        <div className="mt-3 pt-3 border-t border-[var(--border)]">
+                        <div className="mt-3 border-t border-[var(--border)] pt-3">
                           <button
+                            type="button"
+                            aria-expanded={isExpanded}
                             onClick={() => toggleQuestion(idx)}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
                           >
                             {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            <span>{isExpanded ? 'Hide Key Solution Strategy' : 'View Key Solution Strategy & Answer Breakdown'}</span>
+                            <span>
+                              {isExpanded
+                                ? 'Hide solution strategy'
+                                : 'View solution strategy & answer breakdown'}
+                            </span>
                           </button>
 
                           {isExpanded && (
-                            <div className="mt-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs text-[var(--text-secondary)] leading-relaxed">
-                              <span className="font-bold text-[var(--text-primary)] block mb-1">
-                                🔑 Key Points to Include for Full Marks:
+                            <div className="mt-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                              <span className="mb-1 flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
+                                <KeyRound size={12} className="text-[var(--accent)]" />
+                                <span>Key Points to Include for Full Marks</span>
                               </span>
                               <p>{item.answerKey}</p>
                             </div>
@@ -295,14 +385,16 @@ const SubjectPage = () => {
           {/* 3. Open Source Video Lectures & Playlists */}
           {(activeTab === 'all' || activeTab === 'resources') && resources.length > 0 && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <GraduationCap size={20} className="text-emerald-500" />
-                  <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)]">
-                    🎓 Open Source Courses &amp; Video Playlists ({resources.length})
+                  <GraduationCap size={19} className="text-[var(--success)]" />
+                  <h2 className="text-lg font-bold text-[var(--text-primary)] sm:text-xl">
+                    Open Source Courses &amp; Video Playlists ({resources.length})
                   </h2>
                 </div>
-                <span className="text-xs text-[var(--text-muted)]">MIT • Stanford • Harvard • NPTEL</span>
+                <span className="text-xs text-[var(--text-muted)]">
+                  MIT · Stanford · Harvard · NPTEL
+                </span>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -312,23 +404,28 @@ const SubjectPage = () => {
                     href={res.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-4 transition-all hover:border-[var(--accent)] hover:shadow-sm flex flex-col justify-between"
+                    className="group flex flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-all hover:border-[var(--accent)] hover:shadow-sm"
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="rounded bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">
                           {res.provider}
                         </span>
-                        <ExternalLink size={12} className="text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
+                        <ExternalLink
+                          size={12}
+                          className="text-[var(--text-muted)] transition-colors group-hover:text-[var(--accent)]"
+                        />
                       </div>
-                      <h3 className="text-xs sm:text-sm font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors leading-snug">
+                      <h3 className="text-xs font-bold leading-snug text-[var(--text-primary)] transition-colors group-hover:text-[var(--accent)] sm:text-sm">
                         {res.title}
                       </h3>
                     </div>
 
-                    <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                    <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[11px] text-[var(--text-muted)]">
                       <span className="capitalize">{res.type.replace('_', ' ')}</span>
-                      <span className="font-semibold text-[var(--accent)] group-hover:underline">Watch Course ↗</span>
+                      <span className="font-semibold text-[var(--accent)] group-hover:underline">
+                        Open course
+                      </span>
                     </div>
                   </a>
                 ))}
@@ -339,20 +436,33 @@ const SubjectPage = () => {
           {/* 4. Previous Year Questions Section */}
           {(activeTab === 'all' || activeTab === 'pyqs') && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <FileText size={18} className="text-[var(--accent)]" />
-                  <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)]">
+                  <h2 className="text-lg font-bold text-[var(--text-primary)] sm:text-xl">
                     Previous Year Question Papers ({pyqs.length})
                   </h2>
                 </div>
-                <span className="text-xs text-[var(--text-muted)]">DSU Verified</span>
+                <span className="text-xs text-[var(--text-muted)]">DSU Archive</span>
               </div>
 
               {pyqs.length === 0 ? (
-                <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 sm:p-8 text-center text-xs text-[var(--text-muted)]">
-                  Question papers for this subject are currently being digitized. Check back soon!
-                </div>
+                <EmptyState
+                  compact
+                  tone="subtle"
+                  icon={FileText}
+                  title="No question papers archived yet"
+                  description="You can still turn this subject's high-yield topics or your own lecture notes into flashcards."
+                  action={
+                    <Button
+                      size="sm"
+                      leftIcon={Layers}
+                      onClick={() => handleStartStudyingSubject('/register')}
+                    >
+                      Practice {subject.code} Flashcards
+                    </Button>
+                  }
+                />
               ) : (
                 <div className="space-y-3">
                   {pyqs.map((paper, idx) => {
@@ -361,41 +471,46 @@ const SubjectPage = () => {
                     return (
                       <div
                         key={idx}
-                        className="group rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-4 sm:p-5 transition-all hover:border-[var(--border-accent)] hover:shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
+                        className="group flex flex-col justify-between gap-3 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-all hover:border-[var(--border-strong)] hover:shadow-sm sm:flex-row sm:items-center sm:gap-4 sm:p-5"
                       >
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className={`text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded ${typeInfo.bg} ${typeInfo.text}`}>
+                            <span
+                              className={`rounded px-2 py-0.5 text-[11px] font-semibold ${typeInfo.bg} ${typeInfo.text}`}
+                            >
                               {typeInfo.label}
                             </span>
-                            <span className="text-xs font-mono font-bold text-[var(--text-muted)]">
+                            <span className="font-mono text-xs font-bold text-[var(--text-muted)]">
                               Year {paper.year}
                             </span>
                             {paper.duration && (
-                              <span className="text-[10px] sm:text-[11px] font-medium px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border)]">
-                                ⏱️ {paper.duration}
+                              <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                                <Clock size={11} />
+                                {paper.duration}
                               </span>
                             )}
                             {paper.maxMarks && (
-                              <span className="text-[10px] sm:text-[11px] font-medium px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border)]">
-                                🎯 {paper.maxMarks} Marks
+                              <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                                <Award size={11} />
+                                {paper.maxMarks} Marks
                               </span>
                             )}
                           </div>
-                          <h3 className="text-sm font-bold text-[var(--text-primary)] leading-snug">
+                          <h3 className="text-sm font-bold leading-snug text-[var(--text-primary)]">
                             {paper.title}
                           </h3>
-                          <p className="text-[11px] text-[var(--text-muted)] font-mono">
-                            Dayananda Sagar University • {subject.code} {paper.date ? `• Exam Date: ${paper.date}` : ''}
+                          <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                            Dayananda Sagar University · {subject.code}
+                            {paper.date ? ` · Exam Date: ${paper.date}` : ''}
                           </p>
                         </div>
 
-                        <div className="w-full sm:w-auto pt-2 sm:pt-0">
+                        <div className="w-full pt-1 sm:w-auto sm:pt-0">
                           <a
                             href={resolveFileUrl(paper.fileUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all active:scale-[0.98]"
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] sm:w-auto"
                           >
                             <ExternalLink size={13} />
                             <span>View PDF Paper</span>
@@ -408,50 +523,73 @@ const SubjectPage = () => {
               )}
             </section>
           )}
-
         </div>
 
-        {/* Right Col: Soft Conversion CTA Card */}
+        {/* Right Col: Conversion Card into Study Mode */}
         <aside className="space-y-6">
-          <div className="sticky top-24 rounded-2xl border border-[var(--border-accent)] bg-gradient-to-b from-[var(--bg-surface)] to-[var(--bg-elevated)] p-6 shadow-sm">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] mb-4">
+          <div className="sticky top-24 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-soft)]">
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)]/10 text-[var(--accent)]">
               <Sparkles size={20} />
             </div>
 
-            <h3 className="text-base font-bold text-[var(--text-primary)] leading-snug">
-              Studying for {subject.code}?
+            <h3 className="text-base font-bold leading-snug text-[var(--text-primary)]">
+              Turn {subject.code} into a study session
             </h3>
 
-            <p className="mt-2 text-xs text-[var(--text-secondary)] leading-relaxed">
-              Don't just read old papers. Upload your {subject.name} lecture notes to MindFlow and generate:
+            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {hasStudyMaterial
+                ? `Bring this subject's high-yield topics${predictedQuestions.length ? ` and ${predictedQuestions.length} predicted questions` : ''} straight into MindFlow, or upload your own ${subject.name} PDF notes.`
+                : `Upload your ${subject.name} lecture notes or question paper PDF to build flashcards and practice quizzes.`}
             </p>
 
             <ul className="mt-4 space-y-2 text-xs text-[var(--text-secondary)]">
               <li className="flex items-center gap-2">
-                <CheckCircle2 size={14} className="text-[var(--success)] flex-shrink-0" />
-                <span>Active-recall flashcards from lecture slides</span>
+                <CheckCircle2 size={14} className="flex-shrink-0 text-[var(--success)]" />
+                <span>~15 active-recall flashcards with explanations</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 size={14} className="text-[var(--success)] flex-shrink-0" />
-                <span>Adaptive multiple-choice mock questions</span>
+                <CheckCircle2 size={14} className="flex-shrink-0 text-[var(--success)]" />
+                <span>15-question mock quiz &amp; adaptive weak-topic drill</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 size={14} className="text-[var(--success)] flex-shrink-0" />
-                <span>SM-2 spaced review scheduling</span>
+                <CheckCircle2 size={14} className="flex-shrink-0 text-[var(--success)]" />
+                <span>Spaced review scheduling before exam week</span>
               </li>
             </ul>
 
-            <Link
-              to={`/register?subject=${encodeURIComponent(subject.code)}`}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-3 text-xs font-bold text-white shadow hover:bg-[var(--accent-strong)] transition-all"
+            <button
+              type="button"
+              onClick={() => handleStartStudyingSubject('/register')}
+              className="mt-6 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--text-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--bg-elevated)] shadow-sm transition-opacity hover:opacity-90"
             >
-              <Zap size={14} />
-              <span>Create Free Study Deck</span>
-            </Link>
+              <Layers size={14} />
+              <span>
+                {user
+                  ? `Study ${subject.code} in Upload`
+                  : `Create ${subject.code} Study Deck`}
+              </span>
+            </button>
 
-            <p className="mt-3 text-center text-[11px] text-[var(--text-muted)]">
-              100% Free for DSU Students • No credit card required
-            </p>
+            {!user && (
+              <div className="mt-3 space-y-2 text-center">
+                <Link
+                  to="/demo/flashcards"
+                  className="inline-flex min-h-[36px] items-center justify-center text-xs font-semibold text-[var(--accent)] hover:underline"
+                >
+                  Or try the live flashcard demo first
+                </Link>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Already have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => handleStartStudyingSubject('/login')}
+                    className="font-semibold text-[var(--text-primary)] underline"
+                  >
+                    Sign in &amp; continue
+                  </button>
+                </p>
+              </div>
+            )}
           </div>
         </aside>
       </main>

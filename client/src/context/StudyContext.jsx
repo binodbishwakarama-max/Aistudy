@@ -32,6 +32,7 @@ export const StudyProvider = ({ children }) => {
     const [loading, setLoading] = useState(false);
     const [uploadStage, setUploadStage] = useState('idle'); // idle | parsing | generating | ready | error
     const [lastDeckId, setLastDeckId] = useState(null);
+    const [activeDeckTitle, setActiveDeckTitle] = useState('');
     const [isDemoMode, setIsDemoMode] = useState(() => (
         typeof window !== 'undefined' && sessionStorage.getItem(DEMO_STORAGE_KEY) === '1'
     ));
@@ -162,6 +163,8 @@ export const StudyProvider = ({ children }) => {
 
         try {
             const safeText = material.substring(0, 25000);
+            const resolvedTitle = title || activeDeckTitle || `Study Set ${new Date().toLocaleDateString()}`;
+            setActiveDeckTitle(resolvedTitle);
             const prompt = `Generate 15 flashcards based on the following text. 
 Return the result as a strictly formatted JSON array of objects. 
 Each object must have:
@@ -190,8 +193,9 @@ ${safeText}`;
             setText(material);
             setFlashcards(parsedFlashcards);
 
+            const resolvedSaveTitle = title || activeDeckTitle || `Study Set ${new Date().toLocaleDateString()}`;
             const saveResult = await saveStudySet({
-                title: title || `Study Set ${new Date().toLocaleDateString()}`,
+                title: resolvedSaveTitle,
                 originalText: material,
                 flashcards: parsedFlashcards,
                 quiz: currentQuiz
@@ -201,6 +205,7 @@ ${safeText}`;
             if (saveResult?.deckId) {
                 setLastDeckId(saveResult.deckId);
             }
+            setActiveDeckTitle(resolvedSaveTitle);
 
             if (!silent) {
                 toast.success(`${parsedFlashcards.length} flashcards ready.`);
@@ -243,6 +248,7 @@ ${safeText}`;
         setFlashcards([]);
         setQuiz([]);
         setLastDeckId(null);
+        setActiveDeckTitle(derivedTitle);
 
         return generateFlashcards({
             sourceText: material,
@@ -257,20 +263,22 @@ ${safeText}`;
 
         try {
             const extractedText = await parseUploadedFile(file);
+            const derivedTitle = file.name.replace(/\.[^.]+$/, '') || 'Study Set';
             setText(extractedText);
             setFlashcards([]);
             setQuiz([]);
             setLastDeckId(null);
+            setActiveDeckTitle(derivedTitle);
 
             const result = await generateFlashcards({
                 sourceText: extractedText,
-                title: file.name.replace(/\.[^.]+$/, '') || 'Study Set',
+                title: derivedTitle,
                 silent: true,
                 currentQuiz: [],
             });
 
             if (!result.ok) {
-                return result;
+                return { ...result, extractedText, title: derivedTitle };
             }
 
             toast.success(`${result.cardCount} flashcards ready. Let's study.`);
@@ -368,6 +376,7 @@ ${safeText}`;
             setFlashcards(normalizeFlashcards(data.flashcards));
             setQuiz(normalizeQuizQuestions(data.quiz));
             setLastDeckId(id);
+            setActiveDeckTitle(data.title || 'Untitled Deck');
             setUploadStage('ready');
             toast.success('Session loaded!');
         } catch (err) {
@@ -389,6 +398,7 @@ ${safeText}`;
         setFlashcards(DEMO_DECK.flashcards);
         setQuiz(DEMO_DECK.quiz);
         setLastDeckId('demo');
+        setActiveDeckTitle(DEMO_DECK.title);
         setUploadStage('ready');
         setError(null);
     }, []);
@@ -400,6 +410,7 @@ ${safeText}`;
         setFlashcards([]);
         setQuiz([]);
         setLastDeckId(null);
+        setActiveDeckTitle('');
         setUploadStage('idle');
     }, []);
 
@@ -462,6 +473,8 @@ ${safeText}`;
             loading,
             uploadStage,
             lastDeckId,
+            activeDeckTitle,
+            setActiveDeckTitle,
             isDemoMode,
             error,
             stats,

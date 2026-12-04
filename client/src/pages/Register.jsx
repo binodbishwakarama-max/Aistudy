@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Mail, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import BrandMark from '../components/BrandMark';
 import Button from '../components/ui/Button';
 import InputField from '../components/ui/InputField';
+import { buildAuthLink, getAuthRedirectPath, getSubjectParam } from '../utils/authRedirect';
 
 const validateName = (value) => {
   if (!value.trim()) return 'Full name is required.';
@@ -40,8 +41,13 @@ const Register = () => {
   const [touched, setTouched] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const { register, loginWithGoogle, authError, user, loading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTarget = useMemo(() => getAuthRedirectPath(location, '/dashboard'), [location]);
+  const subjectCode = useMemo(() => getSubjectParam(location.search), [location.search]);
 
   const fieldErrors = useMemo(
     () => ({
@@ -53,22 +59,31 @@ const Register = () => {
   );
 
   if (!loading && user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={redirectTarget} replace />;
   }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    setSubmitError('');
     setTouched({ name: true, email: true, password: true });
     if ([validateName(name), validateEmail(email), validatePassword(password)].some(Boolean)) return;
 
     setSubmitting(true);
     try {
-      await register(name.trim(), email, password);
-      navigate('/login');
+      const result = await register(name.trim(), email, password);
+      if (result?.session) {
+        navigate(redirectTarget, { replace: true });
+      } else {
+        setVerificationSent(true);
+      }
+    } catch (error) {
+      setSubmitError(error?.message || 'Unable to create your account right now.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  const bannerError = submitError || authError;
 
   return (
     <div className="app-shell">
@@ -82,12 +97,24 @@ const Register = () => {
           Create your workspace
         </h1>
         <p className="mt-3 text-base leading-7 text-[var(--text-secondary)]">
-          Upload notes, generate flashcards, and keep revision in one place.
+          {subjectCode
+            ? `Create a free account to build flashcards and quizzes for ${subjectCode}.`
+            : 'Upload notes, generate flashcards, and keep due reviews in one place.'}
         </p>
 
-        {authError && (
-          <div className="mt-6 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
-            {authError}
+        {verificationSent && (
+          <div role="status" className="mt-6 rounded-[var(--radius-md)] border border-[rgba(36,138,61,0.25)] bg-[var(--success-soft)] px-4 py-3 text-sm text-[var(--text-primary)]">
+            Account created. Open the verification email sent to <strong>{email}</strong>, then{' '}
+            <Link to={buildAuthLink('/login', { redirect: redirectTarget, subject: subjectCode })} className="font-semibold text-[var(--accent)] underline">
+              sign in here
+            </Link>
+            .
+          </div>
+        )}
+
+        {bannerError && (
+          <div role="alert" className="mt-6 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+            {bannerError}
           </div>
         )}
 
@@ -152,14 +179,14 @@ const Register = () => {
             </div>
           </div>
 
-          <Button variant="secondary" className="mt-4 w-full justify-center" onClick={loginWithGoogle} leftIcon={GoogleIcon}>
+          <Button variant="secondary" className="mt-4 w-full justify-center" onClick={() => loginWithGoogle(redirectTarget)} leftIcon={GoogleIcon}>
             Continue with Google
           </Button>
         </div>
 
         <p className="mt-8 text-center text-sm text-[var(--text-muted)]">
           Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-[var(--accent)]">
+          <Link to={buildAuthLink('/login', { redirect: redirectTarget, subject: subjectCode })} className="font-semibold text-[var(--accent)]">
             Sign in
           </Link>
         </p>

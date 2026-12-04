@@ -1,10 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload, FileText, CheckCircle, AlertCircle, ArrowRight, ClipboardList } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle,
+  ClipboardList,
+  Clock,
+  FileText,
+  Info,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { useStudy } from '../context/StudyContext';
 import ProgressiveLoader from './ui/ProgressiveLoader';
+import StudyTabs from './ui/StudyTabs';
+import Steps from './ui/Steps';
 
+const MAX_GENERATION_CHARS = 25000;
+const MIN_NOTES_CHARS = 20;
 
 const SAMPLE_NOTES = [
   {
@@ -24,7 +38,13 @@ const SAMPLE_NOTES = [
   },
 ];
 
-const FileUpload = () => {
+const formatFileSize = (bytes) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const FileUpload = ({ initialDraft = null }) => {
   const navigate = useNavigate();
   const {
     handleFileUploadAndGenerate,
@@ -37,11 +57,18 @@ const FileUpload = () => {
   } = useStudy();
 
   const fileInputRef = useRef(null);
+  const textareaRef = useRef(null);
   const navigateTimerRef = useRef(null);
-  const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'text'
-  const [pastedText, setPastedText] = useState('');
+
+  const [activeTab, setActiveTab] = useState(initialDraft?.text ? 'text' : 'upload');
+  const [deckTitle, setDeckTitle] = useState(initialDraft?.title || '');
+  const [pastedText, setPastedText] = useState(initialDraft?.text || '');
+  const [draftSourceLabel, setDraftSourceLabel] = useState(initialDraft?.sourceLabel || '');
   const [isDragging, setIsDragging] = useState(false);
   const [generatedCount, setGeneratedCount] = useState(0);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [lastFailedPayload, setLastFailedPayload] = useState(null);
+  const [recoverableNotes, setRecoverableNotes] = useState(null);
 
   useEffect(() => () => {
     if (navigateTimerRef.current) {
@@ -49,91 +76,200 @@ const FileUpload = () => {
     }
   }, []);
 
-  const scheduleStudyRedirect = (cardCount) => {
-    setGeneratedCount(cardCount || flashcards.length);
+  const clearRedirectTimer = () => {
     if (navigateTimerRef.current) {
       window.clearTimeout(navigateTimerRef.current);
+      navigateTimerRef.current = null;
     }
-    navigateTimerRef.current = window.setTimeout(() => navigate('/flashcards'), 600);
+  };
+
+  const scheduleStudyRedirect = (cardCount) => {
+    setGeneratedCount(cardCount || flashcards.length);
+    clearRedirectTimer();
+    navigateTimerRef.current = window.setTimeout(() => navigate('/flashcards'), 800);
   };
 
   const processFile = async (file) => {
+    if (!file) return;
+    setSelectedFile({ name: file.name, size: file.size });
+    setRecoverableNotes(null);
+    setLastFailedPayload(null);
+    setGeneratedCount(0);
+
     const result = await handleFileUploadAndGenerate(file);
     if (result?.ok) {
       scheduleStudyRedirect(result.cardCount);
+      return;
+    }
+
+    setLastFailedPayload({ mode: 'file', file });
+    if (result?.extractedText) {
+      setRecoverableNotes({
+        text: result.extractedText,
+        title: result.title || file.name.replace(/\.[^.]+$/, ''),
+      });
     }
   };
 
-  const processTextSubmit = async () => {
-    const trimmed = pastedText.trim();
-    if (!trimmed || trimmed.length < 20) return;
+  const processTextSubmit = async (overrideText, overrideTitle) => {
+    const raw = typeof overrideText === 'string' ? overrideText : pastedText;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length < MIN_NOTES_CHARS) return;
 
-    const result = await handleGenerate(trimmed);
+    const resolvedTitle = typeof overrideTitle === 'string'
+      ? overrideTitle.trim() || undefined
+      : deckTitle.trim() || undefined;
+
+    setLastFailedPayload(null);
+    setGeneratedCount(0);
+
+    const result = await handleGenerate(trimmed, resolvedTitle);
     if (result?.ok) {
       scheduleStudyRedirect(result.cardCount);
+      return;
     }
+
+    setLastFailedPayload({
+      mode: 'text',
+      text: trimmed,
+      title: resolvedTitle || '',
+    });
   };
 
   const loadSample = async (sample) => {
     setPastedText(sample.text);
+    setDeckTitle(sample.title);
+    setDraftSourceLabel('');
     setActiveTab('text');
+    setLastFailedPayload(null);
+    setRecoverableNotes(null);
+    setGeneratedCount(0);
 
     const result = await handleGenerate(sample.text, sample.title);
     if (result?.ok) {
       scheduleStudyRedirect(result.cardCount);
+      return;
     }
+
+    setLastFailedPayload({
+      mode: 'text',
+      text: sample.text,
+      title: sample.title,
+    });
+  };
+
+  const handleRetryLastAttempt = async () => {
+    if (lastFailedPayload?.mode === 'file' && lastFailedPayload.file) {
+      await processFile(lastFailedPayload.file);
+      return;
+    }
+    if (lastFailedPayload?.mode === 'text' && lastFailedPayload.text) {
+      await processTextSubmit(lastFailedPayload.text, lastFailedPayload.title);
+      return;
+    }
+    resetUploadStage();
+  };
+
+  const handleEditExtractedNotes = () => {
+    if (!recoverableNotes?.text) return;
+    resetUploadStage();
+    setActiveTab('text');
+    setPastedText(recoverableNotes.text);
+    setDeckTitle(recoverableNotes.title || '');
+    setDraftSourceLabel(
+      selectedFile?.name ? `Extracted from ${selectedFile.name}` : 'Extracted PDF text'
+    );
+    window.setTimeout(() => textareaRef.current?.focus(), 50);
   };
 
   const isProcessing = loading || uploadStage === 'parsing' || uploadStage === 'generating';
   const isReady = uploadStage === 'ready' && generatedCount > 0;
+  const trimmedNotes = pastedText.trim();
+  const isOverLimit = pastedText.length > MAX_GENERATION_CHARS;
+  const isTooShort = trimmedNotes.length > 0 && trimmedNotes.length < MIN_NOTES_CHARS;
+
+  const workflowCurrent = isReady ? 2 : isProcessing ? 1 : 0;
+  const workflowItems = [
+    {
+      title: 'Add notes or PDF',
+      description: 'Upload file or paste lecture notes',
+    },
+    {
+      title: 'Generate deck',
+      description: 'Build ~15 recall cards & quiz queue',
+      status: error && !isProcessing ? 'error' : undefined,
+    },
+    {
+      title: 'Study & review',
+      description: 'Flip cards & schedule spacing',
+    },
+  ];
+
+  const inputTabs = [
+    { id: 'upload', label: 'Upload File', icon: Upload, disabled: isProcessing },
+    { id: 'text', label: 'Paste Notes', icon: ClipboardList, disabled: isProcessing },
+  ];
 
   return (
     <div className="w-full">
-      {/* Sleek Tab Headers */}
-      <div className="flex border-b border-[var(--border)] px-6 pt-4 sm:px-8">
-        <button
-          type="button"
-          onClick={() => !isProcessing && setActiveTab('upload')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
-            activeTab === 'upload'
-              ? 'border-[var(--text-primary)] text-[var(--text-primary)]'
-              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-          }`}
-        >
-          <Upload size={14} />
-          <span>Upload File</span>
-        </button>
+      {/* Live 3-step student progression bar */}
+      <div className="border-b border-[var(--border)] bg-[var(--bg-surface)] px-6 py-4 sm:px-8">
+        <Steps
+          items={workflowItems}
+          current={workflowCurrent}
+          orientation="horizontal"
+          ariaLabel="Create study deck workflow"
+        />
+      </div>
 
-        <button
-          type="button"
-          onClick={() => !isProcessing && setActiveTab('text')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
-            activeTab === 'text'
-              ? 'border-[var(--text-primary)] text-[var(--text-primary)]'
-              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-          }`}
-        >
-          <ClipboardList size={14} />
-          <span>Paste Text</span>
-        </button>
+      {/* Accessible Tab Headers (roving focus + Arrow keys) */}
+      <div className="px-6 pt-3 sm:px-8">
+        <StudyTabs
+          tabs={inputTabs}
+          value={activeTab}
+          onChange={(nextTab) => !isProcessing && setActiveTab(nextTab)}
+          ariaLabel="Study material input method"
+        />
       </div>
 
       <div className="p-6 sm:p-8">
+        {/* Honest upfront expectation strip before long generation */}
+        {!isProcessing && !isReady && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
+            <span className="flex items-center gap-2">
+              <Clock size={14} className="flex-shrink-0 text-[var(--text-muted)]" />
+              <span>
+                Generates ~15 flashcards in 10–25s using up to 25,000 characters.
+              </span>
+            </span>
+            <span className="text-[var(--text-muted)]">
+              Text-based PDFs, .txt &amp; .md up to 20MB (no OCR on scanned image PDFs).
+            </span>
+          </div>
+        )}
+
         <AnimatePresence mode="wait">
           {isProcessing ? (
             <ProgressiveLoader
-              title={uploadStage === 'parsing' ? 'Document Processing' : 'Flashcard Generation'}
+              key={uploadStage}
+              title={uploadStage === 'parsing' ? 'Reading Document' : 'Creating Flashcards'}
+              subtitle={
+                selectedFile?.name
+                  ? `${selectedFile.name}${selectedFile.size ? ` (${formatFileSize(selectedFile.size)})` : ''}`
+                  : deckTitle.trim() || 'Preparing from pasted study notes'
+              }
+              estimatedTimeMs={uploadStage === 'parsing' ? 6000 : 18000}
               steps={
                 uploadStage === 'parsing'
                   ? [
-                      'Extracting text & section hierarchy...',
-                      'Cleaning optical markup & math formulas...',
-                      'Tokenizing concepts for card synthesis...',
+                      'Reading PDF / text file (15s timeout)...',
+                      'Extracting headings, concepts, and definitions...',
+                      'Sending clean text to flashcard generator...',
                     ]
                   : [
-                      'Formulating active-recall flashcard pairs...',
-                      'Generating multiple-choice quiz distractor options...',
-                      'Building Leitner SRS review queue...',
+                      'Identifying core concepts and terminology...',
+                      'Writing active-recall questions and explanations...',
+                      'Saving deck to your study library...',
                     ]
               }
             />
@@ -143,15 +279,41 @@ const FileUpload = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="flex min-h-[200px] flex-col items-center justify-center text-center"
+              className="flex min-h-[220px] flex-col items-center justify-center text-center"
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--success-soft)] text-[var(--success)]">
-                <CheckCircle size={20} />
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--success-soft)] text-[var(--success)]">
+                <CheckCircle size={22} />
               </div>
               <h3 className="mt-3 text-lg font-bold text-[var(--text-primary)]">
-                {generatedCount} cards ready
+                {generatedCount} flashcards ready
               </h3>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">Opening study mode...</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Opening flashcard study mode now...
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearRedirectTimer();
+                    navigate('/flashcards');
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--text-primary)] px-4 py-2 text-xs font-semibold text-[var(--bg-elevated)] hover:opacity-90"
+                >
+                  <span>Start studying now</span>
+                  <ArrowRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearRedirectTimer();
+                    setGeneratedCount(0);
+                    resetUploadStage();
+                  }}
+                  className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  Stay on Upload
+                </button>
+              </div>
             </Motion.div>
           ) : activeTab === 'upload' ? (
             <Motion.div
@@ -159,10 +321,13 @@ const FileUpload = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              className="space-y-4"
             >
-              {/* Clean Minimal Dropzone */}
               <div
-                className={`flex min-h-[220px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed p-8 text-center transition-colors ${
+                role="button"
+                tabIndex={0}
+                aria-label="Choose a PDF, TXT, or Markdown file to upload"
+                className={`flex min-h-[220px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed p-8 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-primary)] ${
                   isDragging
                     ? 'border-[var(--text-primary)] bg-[var(--bg-base)]'
                     : 'border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
@@ -178,30 +343,55 @@ const FileUpload = () => {
                 onDrop={(e) => {
                   e.preventDefault();
                   setIsDragging(false);
-                  if (e.dataTransfer.files?.length) processFile(e.dataTransfer.files[0]);
+                  if (e.dataTransfer.files?.length) {
+                    processFile(e.dataTransfer.files[0]);
+                  }
                 }}
                 onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
               >
                 <input
                   ref={fileInputRef}
                   type="file"
-                  className="hidden"
+                  className="sr-only"
+                  aria-label="Upload PDF, TXT, or Markdown file"
                   accept=".pdf,.txt,.md"
                   onChange={(e) => {
-                    if (e.target.files?.length) processFile(e.target.files[0]);
+                    const picked = e.target.files?.[0];
+                    e.target.value = '';
+                    if (picked) processFile(picked);
                   }}
                 />
 
-                <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
                   <Upload size={18} />
                 </div>
 
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                  Choose a PDF or TXT file
+                  Choose a PDF, TXT, or Markdown file
                 </h3>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Drag and drop here or click to browse (up to 20MB)
+                  Drag and drop here, click to browse, or press Enter (up to 20MB)
                 </p>
+
+                {selectedFile && (
+                  <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1 text-xs text-[var(--text-secondary)]">
+                    <FileText size={13} />
+                    <span className="max-w-[220px] truncate font-medium text-[var(--text-primary)]">
+                      {selectedFile.name}
+                    </span>
+                    {selectedFile.size > 0 && (
+                      <span className="text-[var(--text-muted)]">
+                        {formatFileSize(selectedFile.size)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </Motion.div>
           ) : (
@@ -212,27 +402,86 @@ const FileUpload = () => {
               exit={{ opacity: 0 }}
               className="space-y-4"
             >
-              <div className="relative">
-                <textarea
-                  value={pastedText}
-                  onChange={(e) => setPastedText(e.target.value)}
-                  placeholder="Paste your lecture notes, summaries, or outline text here..."
-                  rows={7}
-                  className="w-full rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-xs font-mono leading-relaxed text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--text-primary)] focus:bg-[var(--bg-elevated)]"
-                />
-                <div className="absolute bottom-3 right-4 text-[11px] text-[var(--text-muted)] font-mono">
-                  {pastedText.length} chars
+              {draftSourceLabel && (
+                <div className="flex items-start justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
+                  <span className="flex items-center gap-2">
+                    <Info size={14} className="flex-shrink-0 text-[var(--accent)]" />
+                    <span>
+                      Prepared notes from <strong className="text-[var(--text-primary)]">{draftSourceLabel}</strong>. Review or edit below, then generate your deck.
+                    </span>
+                  </span>
                 </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="deck-title-input"
+                  className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  Deck title <span className="text-[var(--text-muted)]">(optional)</span>
+                </label>
+                <input
+                  id="deck-title-input"
+                  type="text"
+                  value={deckTitle}
+                  onChange={(e) => setDeckTitle(e.target.value)}
+                  placeholder="e.g. Operating Systems — Deadlocks & Memory"
+                  maxLength={120}
+                  className="w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--text-primary)] focus:bg-[var(--bg-elevated)]"
+                />
               </div>
 
-              <div className="flex items-center justify-end">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="study-notes-input"
+                    className="text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    Study notes
+                  </label>
+                  <span
+                    className={`font-mono text-[11px] ${
+                      isOverLimit ? 'font-semibold text-[var(--warning)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {pastedText.length.toLocaleString()} / {MAX_GENERATION_CHARS.toLocaleString()} chars
+                  </span>
+                </div>
+
+                <textarea
+                  ref={textareaRef}
+                  id="study-notes-input"
+                  value={pastedText}
+                  onChange={(e) => setPastedText(e.target.value)}
+                  placeholder="Paste your lecture notes, chapter summary, syllabus outline, or key concepts here..."
+                  rows={8}
+                  className="w-full rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-xs font-mono leading-relaxed text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--text-primary)] focus:bg-[var(--bg-elevated)]"
+                />
+
+                {isTooShort && (
+                  <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+                    Add at least {MIN_NOTES_CHARS - trimmedNotes.length} more character{MIN_NOTES_CHARS - trimmedNotes.length === 1 ? '' : 's'} so we have enough context to write meaningful flashcards.
+                  </p>
+                )}
+
+                {isOverLimit && (
+                  <p className="mt-1.5 text-xs text-[var(--warning)]">
+                    Notes beyond {MAX_GENERATION_CHARS.toLocaleString()} characters are trimmed during generation. Focus on one chapter or topic for deeper coverage.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[var(--text-muted)]">
+                  Minimum {MIN_NOTES_CHARS} characters required
+                </p>
                 <button
                   type="button"
-                  disabled={!pastedText.trim() || pastedText.trim().length < 20}
-                  onClick={processTextSubmit}
-                  className="flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--text-primary)] px-5 py-2 text-xs font-semibold text-[var(--bg-elevated)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                  disabled={!trimmedNotes || trimmedNotes.length < MIN_NOTES_CHARS}
+                  onClick={() => processTextSubmit()}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--text-primary)] px-5 py-2 text-xs font-semibold text-[var(--bg-elevated)] transition-opacity hover:opacity-90 disabled:opacity-40"
                 >
-                  <span>Generate Deck</span>
+                  <span>Generate ~15 Flashcards</span>
                   <ArrowRight size={14} />
                 </button>
               </div>
@@ -244,7 +493,7 @@ const FileUpload = () => {
         {!isProcessing && !isReady && (
           <div className="mt-6 border-t border-[var(--border)] pt-5">
             <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Or try a sample deck:
+              Or try a ready-made sample topic:
             </div>
             <div className="flex flex-wrap gap-2">
               {SAMPLE_NOTES.map((sample) => (
@@ -252,7 +501,7 @@ const FileUpload = () => {
                   key={sample.title}
                   type="button"
                   onClick={() => loadSample(sample)}
-                  className="rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  className="min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 >
                   {sample.category} — {sample.title.split(':')[0]}
                 </button>
@@ -261,21 +510,49 @@ const FileUpload = () => {
           </div>
         )}
 
-        {/* Error Alert */}
-        {error && (
+        {/* Error Alert with Recovery Actions */}
+        {error && !isProcessing && (
           <Motion.div
+            role="alert"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="mt-4 flex items-center justify-between rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-xs text-[var(--danger)]"
+            className="mt-5 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] p-4 text-xs text-[var(--danger)]"
           >
-            <span>{error}</span>
-            <button
-              type="button"
-              onClick={resetUploadStage}
-              className="font-semibold underline"
-            >
-              Try again
-            </button>
+            <div className="flex items-start gap-2.5">
+              <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+              <div className="flex-1 space-y-2.5">
+                <p className="font-medium leading-relaxed">{error}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {lastFailedPayload && (
+                    <button
+                      type="button"
+                      onClick={handleRetryLastAttempt}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--danger)] px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                    >
+                      <RotateCcw size={13} />
+                      <span>Retry</span>
+                    </button>
+                  )}
+                  {recoverableNotes?.text && (
+                    <button
+                      type="button"
+                      onClick={handleEditExtractedNotes}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.3)] bg-[var(--bg-elevated)] px-3 py-1.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+                    >
+                      <FileText size={13} />
+                      <span>Edit extracted notes &amp; retry</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetUploadStage}
+                    className="min-h-[36px] px-2 font-semibold underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            </div>
           </Motion.div>
         )}
       </div>

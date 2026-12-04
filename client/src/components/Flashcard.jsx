@@ -2,7 +2,21 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion as Motion } from 'framer-motion';
 import { useGamification } from '../context/GamificationContext';
 import { useStudy } from '../context/StudyContext';
-import { ChevronLeft, ChevronRight, RotateCw, Shuffle, Smile, Meh, Frown, Star, CheckCircle, Pencil, RefreshCw, Quote } from 'lucide-react';
+import {
+  CheckCircle,
+  ChevronLeft,
+  ChevronRight,
+  Frown,
+  HelpCircle,
+  Meh,
+  Pencil,
+  Quote,
+  RefreshCw,
+  RotateCw,
+  Shuffle,
+  Smile,
+  Star,
+} from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { toast } from 'react-hot-toast';
 import { getDueSummary, recordStudySession, reviewFlashcard } from '../services/api';
@@ -11,7 +25,13 @@ import { playSound } from '../utils/soundEngine';
 import SessionSummary from './SessionSummary';
 import Button from './ui/Button';
 
-const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
+const Flashcard = ({
+  cards,
+  deckId = null,
+  isDemoMode = false,
+  onStartQuiz = null,
+  onStartReviewSheet = null,
+}) => {
   const { updateFlashcardInDeck, regenerateFlashcard } = useStudy();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -21,6 +41,7 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
   const [dueTomorrow, setDueTomorrow] = useState(null);
   const [sessionStats, setSessionStats] = useState({ reviewed: 0, easy: 0, hard: 0 });
   const [isEditing, setIsEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [editDraft, setEditDraft] = useState({ question: '', answer: '', explanation: '' });
   const [regenerating, setRegenerating] = useState(false);
   const [useSimpleFlip, setUseSimpleFlip] = useState(false);
@@ -59,7 +80,7 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
       });
       setIsEditing(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on currentCard?.id intentionally
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on currentCard?.id and index intentionally
   }, [currentCard?.id, currentIndex]);
 
   const saveFavorites = (newFavorites) => {
@@ -67,6 +88,7 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
   };
 
   const toggleFavorite = () => {
+    if (!currentCard?.question) return;
     const cardId = currentCard.question;
     const newFavorites = new Set(favorites);
     if (newFavorites.has(cardId)) newFavorites.delete(cardId);
@@ -143,24 +165,36 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
   }, [currentCard, addXP, updateStreak, nextCard, isDemoMode]);
 
   const handleSaveEdit = async () => {
-    if (!currentCard?.id) return;
+    if (!currentCard?.id || savingEdit) return;
+    setSavingEdit(true);
 
-    const result = await updateFlashcardInDeck(currentCard.id, {
-      front: editDraft.question,
-      back: editDraft.answer,
-      explanation: editDraft.explanation,
-    });
+    try {
+      const result = await updateFlashcardInDeck(currentCard.id, {
+        front: editDraft.question,
+        back: editDraft.answer,
+        explanation: editDraft.explanation,
+      });
 
-    if (result.ok) {
-      setShuffledCards((prev) => prev.map((card) => (
-        card.id === currentCard.id
-          ? { ...card, question: editDraft.question, answer: editDraft.answer, explanation: editDraft.explanation }
-          : card
-      )));
-      setIsEditing(false);
-      toast.success('Card updated.');
-    } else {
-      toast.error(result.error || 'Could not save changes.');
+      if (result.ok) {
+        setShuffledCards((prev) =>
+          prev.map((card) =>
+            card.id === currentCard.id
+              ? {
+                  ...card,
+                  question: editDraft.question,
+                  answer: editDraft.answer,
+                  explanation: editDraft.explanation,
+                }
+              : card
+          )
+        );
+        setIsEditing(false);
+        toast.success('Card updated.');
+      } else {
+        toast.error(result.error || 'Could not save changes.');
+      }
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -170,9 +204,9 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
     setRegenerating(true);
     const result = await regenerateFlashcard(currentCard.id, 'This card felt inaccurate or unclear.');
     if (result.ok && result.card) {
-      setShuffledCards((prev) => prev.map((card) => (
-        card.id === currentCard.id ? { ...card, ...result.card } : card
-      )));
+      setShuffledCards((prev) =>
+        prev.map((card) => (card.id === currentCard.id ? { ...card, ...result.card } : card))
+      );
       setIsFlipped(false);
     }
     setRegenerating(false);
@@ -217,9 +251,23 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
     const handleKeyDown = (event) => {
       if (isCompleted) return;
       const target = event.target;
-      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        if (isEditing && event.key === 'Escape') {
+          setIsEditing(false);
+        }
+        return;
+      }
+
+      if (isEditing) {
+        if (event.key === 'Escape') {
+          setIsEditing(false);
+        }
+        return;
+      }
 
       if (event.code === 'Space') {
+        if (tag === 'BUTTON' || tag === 'A') return;
         event.preventDefault();
         setIsFlipped((prev) => !prev);
         return;
@@ -244,7 +292,7 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCompleted, isFlipped, handleReview, nextCard, prevCard]);
+  }, [isCompleted, isEditing, isFlipped, handleReview, nextCard, prevCard]);
 
   if (isCompleted) {
     const durationMinutes = Math.max(1, Math.round(sessionDurationMs / 60000));
@@ -256,13 +304,28 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
         subtitle={`You reviewed all ${shuffledCards.length} flashcards.`}
         stats={[
           { label: 'Cards reviewed', value: shuffledCards.length },
-          { label: 'Marked easy', value: sessionStats.easy },
+          { label: 'Marked good or easy', value: sessionStats.easy },
           { label: 'Marked hard', value: sessionStats.hard },
           { label: 'Pace', value: `${cardsPerMin}/min` },
         ]}
         dueTomorrow={dueTomorrow}
+        isDemoMode={isDemoMode}
         onRestart={restart}
         restartLabel="Review again"
+        primaryAction={
+          onStartQuiz
+            ? {
+                label: isDemoMode ? 'Take sample quiz' : 'Take quiz on this deck',
+                icon: HelpCircle,
+                onClick: onStartQuiz,
+              }
+            : null
+        }
+        secondaryActions={
+          !isDemoMode && onStartReviewSheet
+            ? [{ label: 'Open review sheet', onClick: onStartReviewSheet }]
+            : []
+        }
       />
     );
   }
@@ -274,14 +337,22 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
     { rating: 4, icon: CheckCircle, label: 'Easy', color: 'var(--accent)', key: '4' },
   ];
 
+  const progressPercent = ((currentIndex + 1) / Math.max(1, shuffledCards.length)) * 100;
+  const isFavorited = favorites.has(currentCard?.question);
+
   return (
-    <div className={`study-session mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center space-y-4 sm:space-y-6 ${isFlipped ? 'study-session--rated' : ''}`}>
+    <div
+      className={`study-session mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center space-y-4 sm:space-y-6 ${
+        isFlipped ? 'study-session--rated' : ''
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Motion.button
+          type="button"
           onClick={isShuffled ? resetOrder : shuffleCards}
           className="secondary-button px-4 py-2 text-sm"
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
         >
           <Shuffle size={16} />
           {isShuffled ? 'Reset order' : 'Shuffle'}
@@ -291,22 +362,41 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
             {currentIndex + 1} / {shuffledCards.length}
           </div>
           <div className="text-xs text-[var(--text-muted)] sm:hidden">
-            Tap card to flip
+            {isFlipped ? 'Rate below' : 'Tap card to flip'}
           </div>
         </div>
       </div>
 
-      <div className="relative min-h-[18rem] flex-1 sm:min-h-[22rem] sm:h-[26rem] md:flex-none lg:h-[28rem]">
+      {/* Linear deck progress bar */}
+      <div
+        className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]"
+        role="progressbar"
+        aria-label="Flashcard deck progress"
+        aria-valuemin={1}
+        aria-valuemax={shuffledCards.length}
+        aria-valuenow={currentIndex + 1}
+      >
+        <div
+          className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+          style={{ width: `${progressPercent}%` }}
+        />
+      </div>
+
+      <div className="relative min-h-[19rem] flex-1 sm:h-[27rem] sm:min-h-[22rem] md:flex-none lg:h-[29rem]">
         {useSimpleFlip ? (
           <div className="flashcard-simple h-full">
             {!isFlipped ? (
               <div
                 role="button"
-                tabIndex={0}
+                tabIndex={isEditing ? -1 : 0}
                 className="flashcard-simple__panel h-full w-full text-left"
-                onClick={() => setIsFlipped(true)}
+                onClick={() => {
+                  if (!isEditing) setIsFlipped(true);
+                }}
                 onKeyDown={(event) => {
+                  if (isEditing) return;
                   if (event.key === 'Enter' || event.key === ' ') {
+                    event.stopPropagation();
                     event.preventDefault();
                     setIsFlipped(true);
                   }
@@ -318,39 +408,89 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
                   </span>
                   <button
                     type="button"
+                    aria-pressed={isFavorited}
+                    aria-label={isFavorited ? 'Remove favorite' : 'Favorite card'}
                     onClick={(event) => {
                       event.stopPropagation();
                       toggleFavorite();
                     }}
                     className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-muted)]"
-                    aria-label="Favorite card"
                   >
-                    <Star size={18} className={favorites.has(currentCard?.question) ? 'fill-[var(--warm)] text-[var(--warm)]' : ''} />
+                    <Star
+                      size={18}
+                      className={isFavorited ? 'fill-[var(--warm)] text-[var(--warm)]' : ''}
+                    />
                   </button>
                 </div>
 
                 <div className="flashcard-simple__question">
                   {isEditing ? (
-                    <div className="w-full space-y-3" onClick={(e) => e.stopPropagation()}>
-                      <textarea
-                        value={editDraft.question}
-                        onChange={(e) => setEditDraft((prev) => ({ ...prev, question: e.target.value }))}
-                        className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm"
-                        rows={3}
-                      />
-                      <textarea
-                        value={editDraft.answer}
-                        onChange={(e) => setEditDraft((prev) => ({ ...prev, answer: e.target.value }))}
-                        className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm"
-                        rows={4}
-                      />
+                    <div className="w-full space-y-2.5 text-left" onClick={(e) => e.stopPropagation()}>
+                      <div>
+                        <label
+                          htmlFor="mobile-card-question"
+                          className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Question
+                        </label>
+                        <textarea
+                          id="mobile-card-question"
+                          value={editDraft.question}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, question: e.target.value }))
+                          }
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm"
+                          rows={2}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="mobile-card-answer"
+                          className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Answer
+                        </label>
+                        <textarea
+                          id="mobile-card-answer"
+                          value={editDraft.answer}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, answer: e.target.value }))
+                          }
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm"
+                          rows={3}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="mobile-card-explanation"
+                          className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Explanation (optional)
+                        </label>
+                        <textarea
+                          id="mobile-card-explanation"
+                          value={editDraft.explanation}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, explanation: e.target.value }))
+                          }
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm"
+                          rows={2}
+                        />
+                      </div>
                       <div className="flex gap-2">
-                        <Button size="sm" onClick={handleSaveEdit}>Save</Button>
-                        <Button size="sm" variant="ghost" onClick={() => setIsEditing(false)}>Cancel</Button>
+                        <Button size="sm" loading={savingEdit} onClick={handleSaveEdit}>
+                          Save
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setIsEditing(false)}>
+                          Cancel
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <h3 data-testid="flashcard-question" className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)]">
+                    <h3
+                      data-testid="flashcard-question"
+                      className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)]"
+                    >
                       {currentCard?.question}
                     </h3>
                   )}
@@ -361,7 +501,10 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
                   {currentCard?.id && !isEditing && (
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsEditing(true);
+                      }}
                       className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-[var(--accent)]"
                     >
                       <Pencil size={14} /> Edit
@@ -371,24 +514,43 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
               </div>
             ) : (
               <div className="flashcard-simple__panel h-full">
-                <span className="flashcard-simple__label">Answer</span>
-                <div className="flashcard-simple__question">
-                  <p className="text-base leading-7 text-[var(--text-primary)] sm:text-lg sm:leading-9">{currentCard?.answer}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flashcard-simple__label">Answer</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsFlipped(false)}
+                    className="min-h-[36px] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    Show question
+                  </button>
                 </div>
 
-                {(currentCard?.sourceExcerpt || currentCard?.sourceSection) && (
-                  <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-left">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
-                      <Quote size={12} />
-                      {currentCard.sourceSection ? `From ${currentCard.sourceSection}` : 'From your notes'}
+                <div className="flex-1 space-y-3 overflow-y-auto py-2">
+                  <p className="text-base leading-7 text-[var(--text-primary)]">
+                    {currentCard?.answer}
+                  </p>
+
+                  {currentCard?.explanation && (
+                    <div className="rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-3 py-2 text-left text-xs leading-6 text-[var(--text-secondary)]">
+                      <span className="font-semibold text-[var(--text-primary)]">Why it works: </span>
+                      {currentCard.explanation}
                     </div>
-                    {currentCard.sourceExcerpt && (
-                      <p className="mt-1 line-clamp-2 text-xs italic leading-5 text-[var(--text-secondary)]">
-                        “{currentCard.sourceExcerpt}”
-                      </p>
-                    )}
-                  </div>
-                )}
+                  )}
+
+                  {(currentCard?.sourceExcerpt || currentCard?.sourceSection) && (
+                    <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-left">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
+                        <Quote size={12} />
+                        {currentCard.sourceSection ? `From ${currentCard.sourceSection}` : 'From your notes'}
+                      </div>
+                      {currentCard.sourceExcerpt && (
+                        <p className="mt-1 line-clamp-2 text-xs italic leading-5 text-[var(--text-secondary)]">
+                          &ldquo;{currentCard.sourceExcerpt}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 <div className="flashcard-simple__meta flex items-center justify-between gap-2">
                   <span>Rate how well you knew it</span>
@@ -408,134 +570,217 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
             )}
           </div>
         ) : (
-        <Motion.div className="perspective-1000 h-full w-full cursor-pointer" onClick={() => setIsFlipped(!isFlipped)}>
           <Motion.div
-            className="flashcard-flipper relative h-full w-full"
-            initial={false}
-            animate={{ rotateY: isFlipped ? 180 : 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-            style={{ transformStyle: 'preserve-3d' }}
+            className="perspective-1000 h-full w-full cursor-pointer"
+            onClick={() => {
+              if (!isEditing) setIsFlipped((prev) => !prev);
+            }}
           >
-            <div className="flashcard-face backface-hidden absolute flex h-full w-full flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)] sm:p-8">
-              <div className="flex items-center justify-between gap-3">
-                <div className="text-sm font-medium text-[var(--text-muted)]">Question</div>
-                <button
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    toggleFavorite();
-                  }}
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-muted)] transition-mindflow hover:bg-[var(--bg-elevated)]"
-                >
-                  <Star size={18} className={favorites.has(currentCard?.question) ? 'fill-[var(--warm)] text-[var(--warm)]' : ''} />
-                </button>
-              </div>
-
-              <div className="flex flex-1 items-center justify-center text-center">
-                {isEditing ? (
-                  <div className="w-full space-y-3 text-left" onClick={(e) => e.stopPropagation()}>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Question</label>
-                    <textarea
-                      value={editDraft.question}
-                      onChange={(e) => setEditDraft((prev) => ({ ...prev, question: e.target.value }))}
-                      className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm"
-                      rows={3}
-                    />
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Answer</label>
-                    <textarea
-                      value={editDraft.answer}
-                      onChange={(e) => setEditDraft((prev) => ({ ...prev, answer: e.target.value }))}
-                      className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm"
-                      rows={4}
-                    />
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={handleSaveEdit}>Save</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setIsEditing(false)}>Cancel</Button>
-                    </div>
-                  </div>
-                ) : (
-                  <h3 data-testid="flashcard-question" className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10 md:text-3xl">
-                    {currentCard?.question}
-                  </h3>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between text-sm text-[var(--text-muted)]">
-                <span>{isEditing ? 'Editing card' : 'Tap or press Space to flip'}</span>
-                {currentCard?.id && !isEditing && (
+            <Motion.div
+              className="flashcard-flipper relative h-full w-full"
+              initial={false}
+              animate={{ rotateY: isFlipped ? 180 : 0 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+              style={{ transformStyle: 'preserve-3d' }}
+            >
+              {/* Front Face */}
+              <div className="flashcard-face backface-hidden absolute flex h-full w-full flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)] sm:p-8">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="text-sm font-medium text-[var(--text-muted)]">Question</div>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); setIsEditing(true); setIsFlipped(false); }}
-                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-[var(--accent)]"
+                    aria-pressed={isFavorited}
+                    aria-label={isFavorited ? 'Remove favorite' : 'Favorite card'}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleFavorite();
+                    }}
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-muted)] transition-mindflow hover:bg-[var(--bg-surface)]"
                   >
-                    <Pencil size={14} /> Edit
+                    <Star
+                      size={18}
+                      className={isFavorited ? 'fill-[var(--warm)] text-[var(--warm)]' : ''}
+                    />
                   </button>
-                )}
-              </div>
-            </div>
+                </div>
 
-            <div
-              className="flashcard-face backface-hidden absolute flex h-full w-full flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-soft)] sm:p-8"
-              style={{ transform: 'rotateY(180deg) translateZ(1px)' }}
-            >
-              <div className="text-sm font-medium text-[var(--text-muted)]">Answer</div>
-              <div className="flex flex-1 items-center justify-center text-center">
-                <p className="text-base leading-7 text-[var(--text-primary)] sm:text-lg sm:leading-9">{currentCard?.answer}</p>
-              </div>
-
-              {(currentCard?.sourceExcerpt || currentCard?.sourceSection) && (
-                <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-left">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
-                    <Quote size={12} />
-                    {currentCard.sourceSection ? `From ${currentCard.sourceSection}` : 'From your notes'}
-                  </div>
-                  {currentCard.sourceExcerpt && (
-                    <p className="mt-1 text-xs italic leading-6 text-[var(--text-secondary)]">
-                      “{currentCard.sourceExcerpt}”
-                    </p>
+                <div className="flex flex-1 items-center justify-center overflow-y-auto text-center">
+                  {isEditing ? (
+                    <div
+                      className="w-full space-y-2.5 text-left"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div>
+                        <label
+                          htmlFor="desktop-card-question"
+                          className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Question
+                        </label>
+                        <textarea
+                          id="desktop-card-question"
+                          value={editDraft.question}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, question: e.target.value }))
+                          }
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-2.5 text-sm"
+                          rows={2}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="desktop-card-answer"
+                          className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Answer
+                        </label>
+                        <textarea
+                          id="desktop-card-answer"
+                          value={editDraft.answer}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, answer: e.target.value }))
+                          }
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-2.5 text-sm"
+                          rows={2}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="desktop-card-explanation"
+                          className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Explanation (optional)
+                        </label>
+                        <textarea
+                          id="desktop-card-explanation"
+                          value={editDraft.explanation}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, explanation: e.target.value }))
+                          }
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] p-2.5 text-sm"
+                          rows={2}
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <Button size="sm" loading={savingEdit} onClick={handleSaveEdit}>
+                          Save
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setIsEditing(false)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <h3
+                      data-testid="flashcard-question"
+                      className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10 md:text-3xl"
+                    >
+                      {currentCard?.question}
+                    </h3>
                   )}
                 </div>
-              )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--text-muted)]">
-                <span>Rate how well you knew it (1–4)</span>
-                {currentCard?.id && (
-                  <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); handleRegenerate(); }}
-                    disabled={regenerating}
-                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-[var(--warm)] disabled:opacity-50"
-                  >
-                    <RefreshCw size={14} className={regenerating ? 'animate-spin' : ''} />
-                    {regenerating ? 'Remaking…' : 'Remake card'}
-                  </button>
-                )}
+                <div className="flex items-center justify-between text-sm text-[var(--text-muted)]">
+                  <span>{isEditing ? 'Esc to cancel editing' : 'Click or press Space to flip'}</span>
+                  {currentCard?.id && !isEditing && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsEditing(true);
+                        setIsFlipped(false);
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-[var(--accent)]"
+                    >
+                      <Pencil size={14} /> Edit
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+
+              {/* Back Face */}
+              <div
+                className="flashcard-face backface-hidden absolute flex h-full w-full flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-soft)] sm:p-8"
+                style={{ transform: 'rotateY(180deg) translateZ(1px)' }}
+              >
+                <div className="flex items-center justify-between text-sm font-medium text-[var(--text-muted)]">
+                  <span>Answer</span>
+                  <span className="text-xs">Press Space to flip back</span>
+                </div>
+
+                <div className="my-3 flex flex-1 flex-col items-center justify-center space-y-3 overflow-y-auto text-center">
+                  <p className="text-base leading-7 text-[var(--text-primary)] sm:text-lg sm:leading-8">
+                    {currentCard?.answer}
+                  </p>
+
+                  {currentCard?.explanation && (
+                    <div className="w-full max-w-xl rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-left text-xs leading-6 text-[var(--text-secondary)]">
+                      <span className="font-semibold text-[var(--text-primary)]">Explanation: </span>
+                      {currentCard.explanation}
+                    </div>
+                  )}
+
+                  {(currentCard?.sourceExcerpt || currentCard?.sourceSection) && (
+                    <div className="w-full max-w-xl rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
+                        <Quote size={12} />
+                        {currentCard.sourceSection ? `From ${currentCard.sourceSection}` : 'From your notes'}
+                      </div>
+                      {currentCard.sourceExcerpt && (
+                        <p className="mt-1 text-xs italic leading-5 text-[var(--text-secondary)]">
+                          &ldquo;{currentCard.sourceExcerpt}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--text-muted)]">
+                  <span>Rate recall below (1–4)</span>
+                  {currentCard?.id && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRegenerate();
+                      }}
+                      disabled={regenerating}
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-[var(--warm)] disabled:opacity-50"
+                    >
+                      <RefreshCw size={14} className={regenerating ? 'animate-spin' : ''} />
+                      {regenerating ? 'Remaking…' : 'Remake card'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </Motion.div>
           </Motion.div>
-        </Motion.div>
         )}
       </div>
 
       {isFlipped && (
         <>
           <Motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             className="hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4"
           >
             {ratingButtons.map(({ rating, icon: Icon, label, color, key }) => (
-              <Motion.button
+              <button
                 key={rating}
+                type="button"
                 onClick={() => handleReview(rating)}
-                className="glass-card flex min-h-[64px] flex-col items-center justify-center gap-2 px-3 py-4"
+                className="glass-card flex min-h-[68px] flex-col items-center justify-center gap-2 px-3 py-3.5 transition-colors hover:bg-[var(--bg-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 style={{ borderColor: `${color}30` }}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
               >
-                <Icon size={20} style={{ color }} />
-                <span className="text-sm font-medium" style={{ color }}>{label}</span>
-                <span className="text-[10px] text-[var(--text-muted)]">({key})</span>
-              </Motion.button>
+                <div className="flex items-center gap-2">
+                  <Icon size={18} style={{ color }} />
+                  <span className="text-sm font-semibold" style={{ color }}>
+                    {label}
+                  </span>
+                </div>
+                <kbd className="kbd-chip">{key}</kbd>
+              </button>
             ))}
           </Motion.div>
 
@@ -549,7 +794,9 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
                   className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] active:scale-95"
                 >
                   <Icon size={18} style={{ color }} />
-                  <span className="text-[10px] font-semibold" style={{ color }}>{label}</span>
+                  <span className="text-[10px] font-semibold" style={{ color }}>
+                    {label}
+                  </span>
                 </button>
               ))}
             </div>
@@ -569,7 +816,7 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
         </button>
         <button
           type="button"
-          onClick={() => setIsFlipped(!isFlipped)}
+          onClick={() => setIsFlipped((prev) => !prev)}
           className="primary-button h-12 min-w-[7rem] px-4"
         >
           {isFlipped ? 'Question' : 'Flip'}
@@ -577,9 +824,8 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
         <button
           type="button"
           onClick={nextCard}
-          disabled={currentIndex === shuffledCards.length - 1}
           className="study-nav-control"
-          aria-label="Next card"
+          aria-label={currentIndex === shuffledCards.length - 1 ? 'Finish deck' : 'Next card'}
         >
           <ChevronRight size={22} strokeWidth={2.25} />
         </button>
@@ -587,6 +833,8 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
 
       <div className="hidden flex-wrap justify-center gap-3 sm:flex">
         <Motion.button
+          type="button"
+          aria-label="Previous card"
           onClick={prevCard}
           disabled={currentIndex === 0}
           className="secondary-button h-12 w-12 p-0 disabled:cursor-not-allowed disabled:opacity-50"
@@ -596,7 +844,9 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
           <ChevronLeft size={20} />
         </Motion.button>
         <Motion.button
-          onClick={() => setIsFlipped(!isFlipped)}
+          type="button"
+          aria-label={isFlipped ? 'Show question' : 'Flip card'}
+          onClick={() => setIsFlipped((prev) => !prev)}
           className="primary-button h-12 w-12 p-0"
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
@@ -604,6 +854,8 @@ const Flashcard = ({ cards, deckId = null, isDemoMode = false }) => {
           <RotateCw size={20} />
         </Motion.button>
         <Motion.button
+          type="button"
+          aria-label={currentIndex === shuffledCards.length - 1 ? 'Finish deck' : 'Next card'}
           onClick={nextCard}
           className="secondary-button h-12 w-12 p-0"
           whileHover={{ scale: 1.05 }}

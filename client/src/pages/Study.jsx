@@ -3,13 +3,16 @@ import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
+  ArrowRight,
+  BookOpen,
   Brain,
   CheckCircle,
   Clock,
+  Eye,
+  EyeOff,
   FileText,
   HelpCircle,
   Layers,
-  BookOpen,
   Save,
   Upload,
 } from 'lucide-react';
@@ -18,36 +21,39 @@ import Flashcard from '../components/Flashcard';
 import Quiz from '../components/Quiz';
 import ReviewSheet from '../components/ReviewSheet';
 import AdaptiveQuiz from '../components/AdaptiveQuiz';
-import SRSDashboard from '../components/SRSDashboard';
 import StudyLibrary from '../components/StudyLibrary';
+import ProgressiveLoader from '../components/ui/ProgressiveLoader';
 import { useAuth } from '../context/AuthContext';
 import { useStudy } from '../context/StudyContext';
 import { BRAND } from '../config/brand';
 import { DEMO_DECK } from '../data/demoDeck';
+import { getDueSummary } from '../services/api';
 import Button from '../components/ui/Button';
+import EmptyState from '../components/ui/EmptyState';
 
 const isDemoPath = (pathname) => pathname.startsWith('/demo');
+const FOCUS_MODE_STORAGE_KEY = 'mindflow_focus_mode';
 
 const modeDetails = {
   flashcards: {
     title: 'Flashcards',
-    description: 'Review one prompt at a time.',
+    description: 'Recall the answer before flipping, then rate how well you knew it.',
   },
   quiz: {
     title: 'Quizzes',
-    description: 'Multiple-choice knowledge checks.',
+    description: 'Test understanding with multiple-choice questions and explanations.',
   },
   review: {
     title: 'Review sheet',
-    description: 'Scan core ideas before a deeper pass.',
+    description: 'Scan questions, answers, and explanations in one reading view.',
   },
   library: {
     title: 'Library',
-    description: 'Open a saved session and continue.',
+    description: 'Open a saved study deck and resume where you left off.',
   },
   adaptive: {
     title: 'Adaptive',
-    description: 'Difficulty adjusts to your weak topics.',
+    description: 'Drill weak spots with dynamic difficulty adjustment.',
   },
 };
 
@@ -74,6 +80,7 @@ const Study = () => {
   const { user } = useAuth();
   const {
     text,
+    activeDeckTitle,
     flashcards,
     quiz,
     generateFlashcards,
@@ -84,9 +91,19 @@ const Study = () => {
     lastDeckId,
     isDemoMode,
     startDemo,
+    resetUploadStage,
   } = useStudy();
+
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [deckDueCount, setDeckDueCount] = useState(null);
+  const [hideAsideForFocus, setHideAsideForFocus] = useState(() => {
+    try {
+      return localStorage.getItem(FOCUS_MODE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const demoRoute = isDemoPath(location.pathname);
 
@@ -102,16 +119,46 @@ const Study = () => {
     }
   }, [location.pathname, navigate]);
 
+  useEffect(() => {
+    if (demoRoute || !lastDeckId || lastDeckId === 'demo') {
+      setDeckDueCount(null);
+      return;
+    }
+
+    let active = true;
+    getDueSummary()
+      .then((summary) => {
+        if (!active) return;
+        const match = (summary?.dueByDeck || []).find((entry) => entry.deckId === lastDeckId);
+        setDeckDueCount(match ? match.dueCount : 0);
+      })
+      .catch(() => {
+        if (active) setDeckDueCount(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [demoRoute, lastDeckId]);
+
   const mode = getModeFromLocation(location.pathname, location.search, Boolean(text));
   const activeMode = modeDetails[mode] || modeDetails.library;
   const isStudyFocus = mode === 'flashcards' || mode === 'quiz';
+  const showSidePanel = !demoRoute && !hideAsideForFocus;
   const flashcardSessionKey = useMemo(() => buildSessionKey(flashcards), [flashcards]);
   const quizSessionKey = useMemo(() => buildSessionKey(quiz), [quiz]);
+
   const sourcePreview = useMemo(() => {
     if (!text) return 'No source loaded';
     const cleaned = text.replace(/\s+/g, ' ').trim();
     return cleaned.length > 72 ? `${cleaned.slice(0, 72)}…` : cleaned;
   }, [text]);
+
+  const headingTitle = demoRoute
+    ? DEMO_DECK.title
+    : mode === 'library'
+      ? 'Your study library'
+      : activeDeckTitle || sourcePreview;
 
   if (demoRoute && location.pathname === '/demo') {
     return null;
@@ -130,6 +177,16 @@ const Study = () => {
         { id: 'review', label: 'Review', icon: FileText, to: '/study?mode=review' },
       ];
 
+  const handleToggleFocus = () => {
+    const next = !hideAsideForFocus;
+    setHideAsideForFocus(next);
+    try {
+      localStorage.setItem(FOCUS_MODE_STORAGE_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const handleSave = async () => {
     if (!user) {
       toast.error('Please sign in to save your progress.');
@@ -138,7 +195,8 @@ const Study = () => {
 
     setSaving(true);
     try {
-      const result = await saveSession(`Study Session ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`);
+      const saveTitle = activeDeckTitle || `Study Session ${new Date().toLocaleDateString()}`;
+      const result = await saveSession(saveTitle);
       if (result.ok) {
         setSaved(true);
         result.warnings?.forEach((warning) => toast(warning));
@@ -153,21 +211,24 @@ const Study = () => {
 
   if (!demoRoute && !text && mode !== 'library') {
     return (
-      <div className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-center justify-center py-12 text-center">
-        <h1 className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">
-          Load a source to study
-        </h1>
-        <p className="mt-4 text-base leading-7 text-[var(--text-secondary)]">
-          Upload a document to generate flashcards and quizzes, or open a saved session from your library.
-        </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Button leftIcon={Upload} onClick={() => navigate('/upload')}>
-            Upload document
-          </Button>
-          <Button variant="secondary" onClick={() => navigate('/study')}>
-            Open library
-          </Button>
-        </div>
+      <div className="mx-auto flex min-h-[60vh] max-w-lg items-center justify-center py-10">
+        <EmptyState
+          headingLevel={1}
+          icon={BookOpen}
+          title="Load a source to study"
+          description="Upload a PDF or paste notes to generate flashcards and quizzes, or open a saved deck from your library."
+          action={
+            <Button leftIcon={Upload} onClick={() => navigate('/upload')}>
+              Upload notes
+            </Button>
+          }
+          secondaryAction={
+            <Button variant="secondary" onClick={() => navigate('/study')}>
+              Open library
+            </Button>
+          }
+          className="w-full"
+        />
       </div>
     );
   }
@@ -178,7 +239,7 @@ const Study = () => {
         <div className="min-w-0 flex-1">
           <p className="kicker">{demoRoute ? BRAND.examSprintLabel : activeMode.title}</p>
           <h1 className="font-heading mt-1 truncate text-lg font-bold tracking-tight sm:text-2xl">
-            {demoRoute ? DEMO_DECK.title : mode === 'library' ? 'Your study library' : sourcePreview}
+            {headingTitle}
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             {demoRoute ? (
@@ -192,7 +253,19 @@ const Study = () => {
           </p>
         </div>
 
-        <div className="flex flex-shrink-0 items-center gap-2">
+        <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
+          {!demoRoute && text && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="hidden xl:inline-flex"
+              leftIcon={hideAsideForFocus ? Eye : EyeOff}
+              onClick={handleToggleFocus}
+              title={hideAsideForFocus ? 'Show deck context panel' : 'Hide side panel for focus'}
+            >
+              {hideAsideForFocus ? 'Show notes' : 'Focus'}
+            </Button>
+          )}
           {text && !demoRoute && (
             <Button
               onClick={handleSave}
@@ -204,8 +277,13 @@ const Study = () => {
               {saved ? 'Saved' : 'Save'}
             </Button>
           )}
-          <Button variant="ghost" size="sm" leftIcon={Upload} onClick={() => navigate(demoRoute ? '/register' : '/upload')}>
-            {demoRoute ? 'Upload yours' : 'New'}
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={Upload}
+            onClick={() => navigate(demoRoute ? '/register' : '/upload')}
+          >
+            {demoRoute ? 'Upload yours' : 'New deck'}
           </Button>
         </div>
       </header>
@@ -223,37 +301,67 @@ const Study = () => {
       </nav>
 
       {error && (
-        <div className="rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
-          {error}
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={resetUploadStage}
+            className="text-xs font-semibold underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
-      <div className={demoRoute ? 'space-y-6' : 'grid gap-6 xl:grid-cols-[1.2fr_0.8fr]'}>
+      <div className={showSidePanel ? 'grid gap-6 xl:grid-cols-[1.25fr_0.75fr]' : 'space-y-6'}>
         <AnimatePresence mode="wait">
           <Motion.div
             key={mode}
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22 }}
+            transition={{ duration: 0.2 }}
             className="study-stage p-4 sm:p-6"
           >
             {mode === 'flashcards' && (
               <>
                 {flashcards.length === 0 ? (
-                  <div className="flex min-h-[420px] flex-col items-center justify-center text-center">
-                    <h2 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
-                      Generate flashcards
-                    </h2>
-                    <p className="mt-3 max-w-md text-sm leading-7 text-[var(--text-secondary)]">
-                      Create prompt-and-answer cards from your uploaded source.
-                    </p>
-                    <Button className="mt-8" loading={loading} onClick={() => generateFlashcards()}>
-                      Generate flashcards
-                    </Button>
-                  </div>
+                  loading ? (
+                    <ProgressiveLoader
+                      title="Creating Flashcards"
+                      subtitle={activeDeckTitle || 'From loaded study notes'}
+                      estimatedTimeMs={16000}
+                      steps={[
+                        'Reading key concepts from your loaded notes...',
+                        'Drafting active-recall question and answer pairs...',
+                        'Saving flashcards to your study deck...',
+                      ]}
+                    />
+                  ) : (
+                    <div className="flex min-h-[420px] flex-col items-center justify-center text-center">
+                      <h2 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
+                        Generate flashcards
+                      </h2>
+                      <p className="mt-3 max-w-md text-sm leading-7 text-[var(--text-secondary)]">
+                        Create ~15 active-recall flashcards from your loaded notes (uses up to 25,000 characters).
+                      </p>
+                      <Button className="mt-8" loading={loading} onClick={() => generateFlashcards()}>
+                        Generate flashcards
+                      </Button>
+                    </div>
+                  )
                 ) : (
-                  <Flashcard key={flashcardSessionKey} cards={flashcards} deckId={lastDeckId} isDemoMode={isDemoMode} />
+                  <Flashcard
+                    key={flashcardSessionKey}
+                    cards={flashcards}
+                    deckId={lastDeckId}
+                    isDemoMode={isDemoMode}
+                    onStartQuiz={() => navigate(demoRoute ? '/demo/quizzes' : '/quizzes')}
+                    onStartReviewSheet={!demoRoute ? () => navigate('/study?mode=review') : null}
+                  />
                 )}
               </>
             )}
@@ -261,55 +369,137 @@ const Study = () => {
             {mode === 'quiz' && (
               <>
                 {quiz.length === 0 ? (
-                  <div className="flex min-h-[420px] flex-col items-center justify-center text-center">
-                    <h2 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
-                      Generate a quiz
-                    </h2>
-                    <p className="mt-3 max-w-md text-sm leading-7 text-[var(--text-secondary)]">
-                      Turn the source into multiple-choice questions.
-                    </p>
-                    <Button className="mt-8" loading={loading} onClick={() => generateQuiz()}>
-                      Generate quiz
-                    </Button>
-                  </div>
+                  loading ? (
+                    <ProgressiveLoader
+                      title="Creating Multiple-Choice Quiz"
+                      subtitle={activeDeckTitle || '15 questions with explanations'}
+                      estimatedTimeMs={18000}
+                      steps={[
+                        'Scanning your notes for testable facts & concepts...',
+                        'Writing 15 multiple-choice questions and distractors...',
+                        'Preparing answer explanations...',
+                      ]}
+                    />
+                  ) : (
+                    <div className="flex min-h-[420px] flex-col items-center justify-center text-center">
+                      <h2 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
+                        Generate a quiz
+                      </h2>
+                      <p className="mt-3 max-w-md text-sm leading-7 text-[var(--text-secondary)]">
+                        Build 15 multiple-choice questions with explanations from your loaded source.
+                      </p>
+                      <Button className="mt-8" loading={loading} onClick={() => generateQuiz()}>
+                        Generate 15-question quiz
+                      </Button>
+                    </div>
+                  )
                 ) : (
-                  <Quiz key={quizSessionKey} questions={quiz} deckId={lastDeckId} isDemoMode={isDemoMode} />
+                  <Quiz
+                    key={quizSessionKey}
+                    questions={quiz}
+                    deckId={lastDeckId}
+                    isDemoMode={isDemoMode}
+                    onReviewFlashcards={() =>
+                      navigate(demoRoute ? '/demo/flashcards' : '/flashcards')
+                    }
+                    onStartAdaptive={!demoRoute ? () => navigate('/study?mode=adaptive') : null}
+                  />
                 )}
               </>
             )}
 
-            {mode === 'review' && <ReviewSheet flashcards={flashcards} />}
-            {mode === 'adaptive' && <AdaptiveQuiz />}
+            {mode === 'review' && (
+              <ReviewSheet
+                flashcards={flashcards}
+                onStartFlashcards={() => navigate('/flashcards')}
+                onStartQuiz={() => navigate('/quizzes')}
+              />
+            )}
+            {mode === 'adaptive' && (
+              <AdaptiveQuiz onReviewFlashcards={() => navigate('/flashcards')} />
+            )}
             {mode === 'library' && <StudyLibrary onSelect={() => navigate('/flashcards')} />}
           </Motion.div>
         </AnimatePresence>
 
-        <aside className={`space-y-4 ${isStudyFocus ? 'hidden md:block' : ''}`}>
-          {!demoRoute && (
-          <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)]">
-            <SRSDashboard />
-          </div>
-          )}
-          {text && (
-            <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)]">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Source</p>
-              <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">
-                {text.replace(/\s+/g, ' ').trim().slice(0, 420)}
-                {text.length > 420 ? '…' : ''}
-              </p>
-              <p className="mt-3 text-xs text-[var(--text-muted)]">
-                {flashcards.length} cards · {quiz.length} questions
-              </p>
-            </div>
-          )}
-        </aside>
+        {showSidePanel && (
+          <aside className={`space-y-4 ${isStudyFocus ? 'hidden md:block' : ''}`}>
+            {text ? (
+              <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  In This Deck
+                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-2 py-2.5">
+                    <div className="font-mono text-base font-bold text-[var(--text-primary)]">
+                      {flashcards.length}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">Cards</div>
+                  </div>
+                  <div className="rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-2 py-2.5">
+                    <div className="font-mono text-base font-bold text-[var(--text-primary)]">
+                      {quiz.length}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">Quiz Qs</div>
+                  </div>
+                  <div className="rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-2 py-2.5">
+                    <div className="font-mono text-base font-bold text-[var(--accent)]">
+                      {deckDueCount ?? '—'}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">Due now</div>
+                  </div>
+                </div>
+
+                {mode === 'flashcards' && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/quizzes')}
+                    className="mt-4 flex min-h-[40px] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    <span>{quiz.length > 0 ? 'Switch to deck quiz' : 'Generate deck quiz'}</span>
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+
+                {mode === 'quiz' && flashcards.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/flashcards')}
+                    className="mt-4 flex min-h-[40px] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    <span>Review {flashcards.length} flashcards</span>
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+              </div>
+            ) : null}
+
+            {text && (
+              <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-soft)]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Source Excerpt
+                </p>
+                <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">
+                  {text.replace(/\s+/g, ' ').trim().slice(0, 420)}
+                  {text.length > 420 ? '…' : ''}
+                </p>
+                <p className="mt-3 text-xs text-[var(--text-muted)]">
+                  {text.length.toLocaleString()} characters loaded
+                </p>
+              </div>
+            )}
+          </aside>
+        )}
       </div>
 
       {isStudyFocus && text && (
         <details className="study-mobile-source md:hidden">
           <summary>Source material</summary>
           <div className="study-mobile-source__body">
-            <p>{text.replace(/\s+/g, ' ').trim().slice(0, 280)}{text.length > 280 ? '…' : ''}</p>
+            <p>
+              {text.replace(/\s+/g, ' ').trim().slice(0, 280)}
+              {text.length > 280 ? '…' : ''}
+            </p>
             <p className="mt-2 text-xs text-[var(--text-muted)]">
               {flashcards.length} cards · {quiz.length} questions
             </p>
@@ -319,11 +509,17 @@ const Study = () => {
 
       {demoRoute && (
         <div className="rounded-[var(--radius-lg)] border border-[var(--border-accent)] bg-[var(--bg-strong)] px-4 py-3 text-center text-sm text-[var(--text-secondary)]">
-          {BRAND.wedge} — demo deck only. <Link to="/register" className="font-semibold text-[var(--accent)]">Create a free account</Link> to upload your PDF.
+          {BRAND.wedge} — demo deck only.{' '}
+          <Link to="/register" className="font-semibold text-[var(--accent)] underline">
+            Create a free account
+          </Link>{' '}
+          to upload your PDF.
         </div>
       )}
 
-      {mode !== 'flashcards' && mode !== 'quiz' ? <ChatInterface /> : null}
+      {mode !== 'flashcards' && mode !== 'quiz' ? (
+        <ChatInterface deckTitle={activeDeckTitle || ''} />
+      ) : null}
     </div>
   );
 };

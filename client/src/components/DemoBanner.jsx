@@ -25,10 +25,10 @@ const DemoBanner = () => {
         </div>
 
         {/* Center/Right Desktop Navigation Links */}
-        <nav className="flex items-center gap-2 sm:gap-4">
+        <nav className="flex items-center gap-1.5 sm:gap-3" aria-label="Demo navigation">
           <Link
             to="/demo/flashcards"
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
               location.pathname === '/demo/flashcards'
                 ? 'bg-[var(--bg-strong)] text-[var(--accent)]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]'
@@ -40,7 +40,7 @@ const DemoBanner = () => {
 
           <Link
             to="/demo/quizzes"
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
               location.pathname === '/demo/quizzes'
                 ? 'bg-[var(--bg-strong)] text-[var(--accent)]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]'
@@ -50,7 +50,7 @@ const DemoBanner = () => {
             <span>Quiz</span>
           </Link>
 
-          <Link to="/register" className="ml-2">
+          <Link to="/register" className="ml-1 sm:ml-2">
             <Button size="sm" rightIcon={UserPlus} className="shadow-sm">
               Sign up
             </Button>

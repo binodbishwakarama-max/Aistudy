@@ -131,6 +131,8 @@ const Layout = ({ children }) => {
   const [workspaceQuery, setWorkspaceQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const searchInputRef = useRef(null);
+  const desktopSearchRef = useRef(null);
+  const profileMenuRef = useRef(null);
 
   const isMarketing = marketingRoutes.has(location.pathname);
   const isPublicDoc = location.pathname === '/privacy' || location.pathname === '/terms';
@@ -186,9 +188,41 @@ const Layout = ({ children }) => {
 
   useEffect(() => {
     if (mobileSearchOpen && searchInputRef.current) {
-      setTimeout(() => searchInputRef.current.focus(), 100);
+      const timer = setTimeout(() => searchInputRef.current?.focus(), 100);
+      return () => clearTimeout(timer);
     }
+    return undefined;
   }, [mobileSearchOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (!isPublic && !isDemo) {
+          event.preventDefault();
+          desktopSearchRef.current?.focus();
+        }
+        return;
+      }
+      if (event.key === 'Escape') {
+        setMobileOpen(false);
+        setProfileOpen(false);
+        setMobileSearchOpen(false);
+      }
+    };
+
+    const handleClickOutside = (event) => {
+      if (profileOpen && profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [profileOpen, isPublic, isDemo]);
 
   return (
     <div
@@ -316,19 +350,25 @@ const Layout = ({ children }) => {
                   <form onSubmit={handleSearchSubmit} className="workspace-search">
                     <Search size={16} className="text-[var(--text-muted)]" />
                     <input
+                      ref={desktopSearchRef}
                       value={workspaceQuery}
                       onChange={(event) => setWorkspaceQuery(event.target.value)}
                       className="workspace-search-input"
-                      placeholder="Jump to study, upload, progress..."
+                      aria-label="Quick navigation search"
+                      placeholder="Jump to Home, Study, Upload, DSU Hub, Progress..."
                     />
+                    <kbd className="kbd-chip hidden flex-shrink-0 sm:inline-flex">⌘K</kbd>
                   </form>
                 </div>
 
                 <div className="workspace-topbar-actions">
-                  <div className="relative">
+                  <div className="relative" ref={profileMenuRef}>
                     <button
                       type="button"
                       onClick={() => setProfileOpen((prev) => !prev)}
+                      aria-expanded={profileOpen}
+                      aria-haspopup="menu"
+                      aria-label="Workspace account menu"
                       className="workspace-profile-trigger"
                     >
                       <span className="workspace-avatar workspace-avatar--small">{userInitials}</span>
@@ -355,11 +395,11 @@ const Layout = ({ children }) => {
                                 <div className="truncate text-xs text-[var(--text-muted)]">{user?.email || 'Signed in'}</div>
                               </div>
                             </div>
-                            <div className="mt-4 space-y-1">
-                              <button type="button" onClick={() => handleNavigation('/settings')} className="workspace-dropdown-item">
+                            <div className="mt-4 space-y-1" role="menu">
+                              <button type="button" role="menuitem" onClick={() => handleNavigation('/settings')} className="workspace-dropdown-item">
                                 Open settings
                               </button>
-                              <button type="button" onClick={handleLogout} className="workspace-dropdown-item text-[var(--danger)]">
+                              <button type="button" role="menuitem" onClick={handleLogout} className="workspace-dropdown-item text-[var(--danger)]">
                                 Log out
                               </button>
                             </div>
@@ -387,11 +427,12 @@ const Layout = ({ children }) => {
                         ref={searchInputRef}
                         value={workspaceQuery}
                         onChange={(event) => setWorkspaceQuery(event.target.value)}
+                        aria-label="Quick navigation search"
                         className="workspace-search-input h-8 text-base"
-                        placeholder="Jump to study, upload, progress..."
+                        placeholder="Jump to Home, Study, Upload, DSU Hub..."
                       />
                     </form>
-                    <Button variant="ghost" size="icon" className="flex-shrink-0" onClick={() => setMobileSearchOpen(false)}>
+                    <Button variant="ghost" size="icon" aria-label="Close navigation search" className="flex-shrink-0" onClick={() => setMobileSearchOpen(false)}>
                       <X size={22} />
                     </Button>
                   </div>
@@ -446,6 +487,9 @@ const Layout = ({ children }) => {
                     initial={{ x: -24, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
                     exit={{ x: -24, opacity: 0 }}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Workspace navigation menu"
                     className="flex h-full w-full max-w-[min(22rem,calc(100vw-0.75rem))] flex-col"
                     onClick={(event) => event.stopPropagation()}
                   >

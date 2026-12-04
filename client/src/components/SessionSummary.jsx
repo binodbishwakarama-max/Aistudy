@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle, Clock, Home, RefreshCw, Trophy } from 'lucide-react';
+import { ArrowRight, Clock, Home, RefreshCw, Trophy } from 'lucide-react';
 import Button from './ui/Button';
 
 const SessionSummary = ({
@@ -10,8 +10,17 @@ const SessionSummary = ({
   dueTomorrow = null,
   onRestart,
   restartLabel = 'Review again',
+  primaryAction = null,
+  secondaryActions = [],
+  isDemoMode = false,
 }) => {
   const navigate = useNavigate();
+
+  const fallbackHomeAction = isDemoMode
+    ? { label: 'Create free account', onClick: () => navigate('/register'), icon: ArrowRight }
+    : { label: 'Back to home', onClick: () => navigate('/dashboard'), icon: Home };
+
+  const mainAction = primaryAction || fallbackHomeAction;
 
   return (
     <div className="mx-auto max-w-md text-center">
@@ -20,7 +29,9 @@ const SessionSummary = ({
           <Trophy size={28} />
         </div>
         <h2 className="font-heading mt-5 text-2xl font-bold tracking-tight sm:text-3xl">{title}</h2>
-        {subtitle && <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{subtitle}</p>}
+        {subtitle && (
+          <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{subtitle}</p>
+        )}
 
         {stats.length > 0 && (
           <div className="mt-6 space-y-3 rounded-[var(--radius-lg)] bg-[var(--bg-surface)] p-4 text-left">
@@ -42,15 +53,37 @@ const SessionSummary = ({
           </p>
         )}
 
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center">
+          <Button
+            leftIcon={mainAction.icon || ArrowRight}
+            onClick={mainAction.onClick}
+          >
+            {mainAction.label}
+          </Button>
           {onRestart && (
             <Button variant="secondary" leftIcon={RefreshCw} onClick={onRestart}>
               {restartLabel}
             </Button>
           )}
-          <Button leftIcon={Home} onClick={() => navigate('/dashboard')}>
-            Back to home
-          </Button>
+          {secondaryActions.map((action) => (
+            <Button
+              key={action.label}
+              variant="secondary"
+              leftIcon={action.icon}
+              onClick={action.onClick}
+            >
+              {action.label}
+            </Button>
+          ))}
+          {primaryAction && (
+            <Button
+              variant="ghost"
+              leftIcon={Home}
+              onClick={() => navigate(isDemoMode ? '/demo' : '/dashboard')}
+            >
+              {isDemoMode ? 'Demo home' : 'Home'}
+            </Button>
+          )}
         </div>
       </div>
     </div>

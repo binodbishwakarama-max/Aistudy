@@ -1,14 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { useGamification } from '../context/GamificationContext';
 import {
+  AlertCircle,
   ArrowRight,
   BarChart3,
   Brain,
   Check,
   ChevronDown,
   Clock,
+  Layers,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Tag,
   Trophy,
@@ -23,56 +26,72 @@ import { playSound } from '../utils/soundEngine';
 import ProgressiveLoader from './ui/ProgressiveLoader';
 
 const DIFFICULTY_COLORS = {
-  foundational: { bg: 'rgba(24,128,56,0.08)', border: 'rgba(24,128,56,0.25)', text: 'var(--success)', label: 'Foundational' },
-  balanced: { bg: 'rgba(66,133,244,0.08)', border: 'rgba(66,133,244,0.25)', text: 'var(--accent)', label: 'Balanced' },
-  advanced: { bg: 'rgba(234,134,0,0.08)', border: 'rgba(234,134,0,0.25)', text: 'var(--warm)', label: 'Advanced' },
+  foundational: {
+    bg: 'rgba(24,128,56,0.08)',
+    border: 'rgba(24,128,56,0.25)',
+    text: 'var(--success)',
+    label: 'Foundational',
+  },
+  balanced: {
+    bg: 'rgba(66,133,244,0.08)',
+    border: 'rgba(66,133,244,0.25)',
+    text: 'var(--accent)',
+    label: 'Balanced',
+  },
+  advanced: {
+    bg: 'rgba(234,134,0,0.08)',
+    border: 'rgba(234,134,0,0.25)',
+    text: 'var(--warm)',
+    label: 'Advanced',
+  },
 };
 
 const CONSECUTIVE_WRONG_THRESHOLD = 3;
 
-const AdaptiveQuiz = () => {
-  // Quiz state
+const AdaptiveQuiz = ({ onReviewFlashcards = null }) => {
   const [phase, setPhase] = useState('idle'); // idle | loading | playing | adapting | results
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
   const [isAnswered, setIsAnswered] = useState(false);
   const [score, setScore] = useState(0);
-  const [answers, setAnswers] = useState([]); // { topic, correct, difficulty }
+  const [answers, setAnswers] = useState([]);
+  const [loadError, setLoadError] = useState(null);
 
-  // Adaptation state
   const [consecutiveWrong, setConsecutiveWrong] = useState(0);
   const [difficultyShifts, setDifficultyShifts] = useState(0);
   const [currentDifficulty, setCurrentDifficulty] = useState('balanced');
 
-  // Metadata
   const [submissionResult, setSubmissionResult] = useState(null);
-
-  // Timer
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [questionTimes, setQuestionTimes] = useState([]);
   const startTimeRef = useRef(null);
+  const adaptingTimerRef = useRef(null);
 
   const { addXP, updateStreak } = useGamification();
   const currentQuestion = questions[currentIndex];
 
-  // Timer effect
+  useEffect(() => () => {
+    if (adaptingTimerRef.current) {
+      window.clearTimeout(adaptingTimerRef.current);
+    }
+  }, []);
+
   useEffect(() => {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing') return undefined;
     startTimeRef.current = Date.now();
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - startTimeRef.current) / 1000));
     }, 1000);
-    return () => clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, [currentIndex, phase]);
 
-  // --- Actions ---
-
   const startQuiz = async () => {
+    setLoadError(null);
     setPhase('loading');
     try {
       const data = await generateAdaptiveQuiz(10);
-      setQuestions(data.questions);
+      setQuestions(data.questions || []);
       setCurrentIndex(0);
       setScore(0);
       setAnswers([]);
@@ -80,15 +99,23 @@ const AdaptiveQuiz = () => {
       setDifficultyShifts(0);
       setCurrentDifficulty('balanced');
       setQuestionTimes([]);
+      setSelectedOption(null);
+      setIsAnswered(false);
+      setElapsedSeconds(0);
       setPhase('playing');
     } catch (error) {
-      toast.error(getFriendlyErrorMessage(error, 'Failed to generate adaptive quiz. Please try again.'));
+      const message = getFriendlyErrorMessage(
+        error,
+        'Failed to generate adaptive quiz. Make sure you have saved flashcards first.'
+      );
+      setLoadError(message);
+      toast.error(message);
       setPhase('idle');
     }
   };
 
-  const handleOptionClick = (index) => {
-    if (isAnswered) return;
+  const handleOptionClick = useCallback((index) => {
+    if (isAnswered || !currentQuestion) return;
 
     const timeTaken = elapsedSeconds;
     const isCorrect = index === currentQuestion.correctIndex;
@@ -115,20 +142,19 @@ const AdaptiveQuiz = () => {
       const newStreak = consecutiveWrong + 1;
       setConsecutiveWrong(newStreak);
 
-      // Trigger difficulty downshift
       if (newStreak >= CONSECUTIVE_WRONG_THRESHOLD && currentDifficulty !== 'foundational') {
         setDifficultyShifts((prev) => prev + 1);
-        setCurrentDifficulty((prev) =>
-          prev === 'advanced' ? 'balanced' : 'foundational'
-        );
-        // Show adaptation animation
+        setCurrentDifficulty((prev) => (prev === 'advanced' ? 'balanced' : 'foundational'));
         setPhase('adapting');
-        setTimeout(() => setPhase('playing'), 1800);
+        if (adaptingTimerRef.current) {
+          window.clearTimeout(adaptingTimerRef.current);
+        }
+        adaptingTimerRef.current = window.setTimeout(() => setPhase('playing'), 1600);
       }
     }
-  };
+  }, [isAnswered, currentQuestion, elapsedSeconds, addXP, consecutiveWrong, currentDifficulty]);
 
-  const nextQuestion = async () => {
+  const nextQuestion = useCallback(async () => {
     if (currentIndex < questions.length - 1) {
       setElapsedSeconds(0);
       setCurrentIndex((prev) => prev + 1);
@@ -137,7 +163,6 @@ const AdaptiveQuiz = () => {
       return;
     }
 
-    // Quiz complete
     setPhase('loading');
     updateStreak();
 
@@ -150,9 +175,9 @@ const AdaptiveQuiz = () => {
         confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } });
       }
     } catch {
-      toast.error('Failed to save quiz results, but your answers were recorded locally.');
+      toast.error('Unable to sync results to server right now, showing your local score.');
       setSubmissionResult({
-        accuracy: Math.round((score / questions.length) * 100),
+        accuracy: Math.round((score / Math.max(1, questions.length)) * 100),
         xpEarned: 50,
         topicScores: [],
         summary: {
@@ -163,23 +188,58 @@ const AdaptiveQuiz = () => {
       });
     }
     setPhase('results');
-  };
+  }, [currentIndex, questions.length, updateStreak, answers, addXP, score]);
 
-  // --- Renders ---
+  useEffect(() => {
+    if (phase !== 'playing') return undefined;
 
-  // IDLE: Start screen
+    const handleKeyDown = (event) => {
+      const target = event.target;
+      if (
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT'
+      ) {
+        return;
+      }
+
+      if (!isAnswered && event.key >= '1' && event.key <= '4') {
+        const optionIndex = Number(event.key) - 1;
+        if (optionIndex < (currentQuestion?.options?.length || 0)) {
+          event.preventDefault();
+          handleOptionClick(optionIndex);
+        }
+        return;
+      }
+
+      if (isAnswered && (event.key === 'Enter' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        nextQuestion();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [phase, isAnswered, currentQuestion, handleOptionClick, nextQuestion]);
+
   if (phase === 'idle') {
     return (
-      <Motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex min-h-[420px] flex-col items-center justify-center text-center">
+      <Motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex min-h-[420px] flex-col items-center justify-center px-2 text-center"
+      >
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[rgba(66,133,244,0.1)]">
           <Brain size={30} className="text-[var(--accent)]" />
         </div>
-        <h2 className="font-heading mt-6 text-3xl font-bold tracking-tight">Adaptive Quiz Engine</h2>
-        <p className="mt-4 max-w-lg text-base leading-8 text-[var(--text-secondary)]">
-          The AI analyzes your flashcard library and tailors questions to your weak spots.
-          Difficulty adjusts in real-time as you answer.
+        <h2 className="font-heading mt-6 text-2xl font-bold tracking-tight sm:text-3xl">
+          Adaptive Practice Drill
+        </h2>
+        <p className="mt-3 max-w-lg text-sm leading-7 text-[var(--text-secondary)] sm:text-base">
+          Generates 10 targeted multiple-choice questions weighted toward weaker topics in your saved library and steps difficulty down if you miss several in a row.
         </p>
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
           {Object.entries(DIFFICULTY_COLORS).map(([key, val]) => (
             <span
               key={key}
@@ -190,74 +250,95 @@ const AdaptiveQuiz = () => {
             </span>
           ))}
         </div>
-        <button onClick={startQuiz} className="primary-button mt-8 justify-center px-8">
-          <Zap size={18} />
-          Start adaptive quiz
+
+        {loadError && (
+          <div
+            role="alert"
+            className="mt-5 flex max-w-md items-start gap-2 rounded-[var(--radius-md)] border border-[rgba(215,0,21,0.2)] bg-[var(--danger-soft)] px-4 py-3 text-left text-xs text-[var(--danger)]"
+          >
+            <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
+            <span>{loadError}</span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={startQuiz}
+          className="primary-button mt-7 justify-center px-8"
+        >
+          {loadError ? <RotateCcw size={16} /> : <Zap size={18} />}
+          <span>{loadError ? 'Retry adaptive quiz' : 'Start adaptive quiz (10 questions)'}</span>
         </button>
       </Motion.div>
     );
   }
 
-  // LOADING
   if (phase === 'loading') {
     return (
       <ProgressiveLoader
         title="Generating Adaptive Quiz"
+        estimatedTimeMs={14000}
         steps={[
-          'Analyzing memory retention & SRS weights...',
-          'Selecting targeted topics for review...',
-          'Synthesizing active-recall question items...',
-          'Balancing foundational & advanced difficulty curve...',
+          'Checking weak topics and due weights in your library...',
+          'Selecting targeted concepts for practice...',
+          'Writing active-recall questions across difficulty tiers...',
+          'Ordering your 10-question adaptive drill...',
         ]}
       />
     );
   }
 
-  // ADAPTING: Brief animation when difficulty shifts
   if (phase === 'adapting') {
     return (
       <Motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
+        role="status"
+        aria-live="polite"
+        initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         className="flex min-h-[420px] flex-col items-center justify-center text-center"
       >
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[rgba(234,134,0,0.1)]">
-          <ChevronDown size={32} className="animate-bounce text-[var(--warm)]" />
+          <ChevronDown size={32} className="text-[var(--warm)]" />
         </div>
-        <h3 className="font-heading mt-5 text-2xl font-bold">Adjusting difficulty…</h3>
+        <h3 className="font-heading mt-5 text-2xl font-bold">Adjusting difficulty</h3>
         <p className="mt-3 text-sm text-[var(--text-secondary)]">
-          Switching to <strong>{currentDifficulty}</strong> mode based on your recent answers.
+          Shifting to <strong>{currentDifficulty}</strong> questions to reinforce fundamentals.
         </p>
       </Motion.div>
     );
   }
 
-  // RESULTS
   if (phase === 'results' && submissionResult) {
     const { accuracy, xpEarned, topicScores, summary } = submissionResult;
     const totalTime = questionTimes.reduce((sum, v) => sum + v, 0);
     const avgTime = questionTimes.length ? Math.floor(totalTime / questionTimes.length) : 0;
 
     return (
-      <Motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="mx-auto max-w-lg">
+      <Motion.div
+        initial={{ scale: 0.96, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        className="mx-auto max-w-lg"
+      >
         <div className="space-y-5">
-          {/* Header */}
           <div className="text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[var(--warm-soft)] text-[var(--warm)]">
               <Trophy size={30} />
             </div>
-            <h2 className="font-heading mt-5 text-2xl font-bold">Adaptive quiz complete</h2>
-            <div className="mt-3 text-5xl font-semibold tracking-tight text-[var(--accent)]">{accuracy}%</div>
+            <h2 className="font-heading mt-5 text-2xl font-bold">Adaptive drill complete</h2>
+            <div className="mt-3 text-5xl font-semibold tracking-tight text-[var(--accent)]">
+              {accuracy}%
+            </div>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">
               {summary.correctAnswers} of {summary.totalQuestions} correct · +{xpEarned} XP earned
             </p>
           </div>
 
-          {/* Stats grid */}
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-2xl bg-[var(--bg-elevated)] p-3 text-center">
               <div className="text-xs text-[var(--text-muted)]">Time</div>
-              <div className="mt-1 text-sm font-semibold">{Math.floor(totalTime / 60)}m {totalTime % 60}s</div>
+              <div className="mt-1 text-sm font-semibold">
+                {Math.floor(totalTime / 60)}m {totalTime % 60}s
+              </div>
             </div>
             <div className="rounded-2xl bg-[var(--bg-elevated)] p-3 text-center">
               <div className="text-xs text-[var(--text-muted)]">Avg/Q</div>
@@ -269,7 +350,6 @@ const AdaptiveQuiz = () => {
             </div>
           </div>
 
-          {/* Topic breakdown */}
           {topicScores && topicScores.length > 0 && (
             <div className="rounded-2xl bg-[var(--bg-elevated)] p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
@@ -290,11 +370,12 @@ const AdaptiveQuiz = () => {
                         className="h-full rounded-full transition-all duration-500"
                         style={{
                           width: `${Math.round(ts.score * 100)}%`,
-                          background: ts.score >= 0.7
-                            ? 'var(--success)'
-                            : ts.score >= 0.4
-                              ? 'var(--accent)'
-                              : 'var(--danger)',
+                          background:
+                            ts.score >= 0.7
+                              ? 'var(--success)'
+                              : ts.score >= 0.4
+                                ? 'var(--accent)'
+                                : 'var(--danger)',
                         }}
                       />
                     </div>
@@ -304,24 +385,41 @@ const AdaptiveQuiz = () => {
             </div>
           )}
 
-          <button onClick={() => { setPhase('idle'); setSubmissionResult(null); }} className="primary-button w-full justify-center">
-            <RefreshCw size={18} />
-            Take another adaptive quiz
-          </button>
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => {
+                setPhase('idle');
+                setSubmissionResult(null);
+              }}
+              className="primary-button flex-1 justify-center"
+            >
+              <RefreshCw size={16} />
+              <span>Run another drill</span>
+            </button>
+            {onReviewFlashcards && (
+              <button
+                type="button"
+                onClick={onReviewFlashcards}
+                className="secondary-button flex-1 justify-center"
+              >
+                <Layers size={16} />
+                <span>Review flashcards</span>
+              </button>
+            )}
+          </div>
         </div>
       </Motion.div>
     );
   }
 
-  // PLAYING
   if (!currentQuestion) return null;
 
   const progress = ((currentIndex + 1) / questions.length) * 100;
   const diffStyle = DIFFICULTY_COLORS[currentQuestion.difficulty] || DIFFICULTY_COLORS.balanced;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 sm:space-y-5 flex-1 flex flex-col justify-center">
-      {/* Top bar */}
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
           <span
@@ -347,72 +445,108 @@ const AdaptiveQuiz = () => {
             <Clock size={14} className="text-[var(--accent)]" />
             <span className="font-mono">{elapsedSeconds}s</span>
           </div>
+          <div className="hidden items-center gap-1.5 text-xs text-[var(--text-muted)] sm:flex">
+            <kbd className="kbd-chip">1–4</kbd>
+            <span>answer</span>
+            <span>·</span>
+            <kbd className="kbd-chip">↵</kbd>
+            <span>next</span>
+          </div>
         </div>
       </div>
 
-      {/* Progress bar */}
-      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-        <div className="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style={{ width: `${progress}%` }} />
+      <div
+        className="h-2 overflow-hidden rounded-full bg-[var(--bg-elevated)]"
+        role="progressbar"
+        aria-label="Adaptive quiz progress"
+        aria-valuemin={1}
+        aria-valuemax={questions.length}
+        aria-valuenow={currentIndex + 1}
+      >
+        <div
+          className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+          style={{ width: `${progress}%` }}
+        />
       </div>
 
-      {/* Consecutive wrong indicator */}
       {consecutiveWrong > 0 && consecutiveWrong < CONSECUTIVE_WRONG_THRESHOLD && (
         <Motion.div
           initial={{ opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-2 rounded-xl border border-[rgba(234,134,0,0.2)] bg-[rgba(234,134,0,0.05)] px-3 py-2 text-xs text-[var(--warm)]"
+          className="flex items-center gap-2 rounded-xl border border-[rgba(234,134,0,0.2)] bg-[rgba(234,134,0,0.06)] px-3 py-2 text-xs text-[var(--warm)]"
         >
           <Zap size={14} />
-          {CONSECUTIVE_WRONG_THRESHOLD - consecutiveWrong} more wrong answer{CONSECUTIVE_WRONG_THRESHOLD - consecutiveWrong > 1 ? 's' : ''} will trigger difficulty adjustment
+          <span>
+            {CONSECUTIVE_WRONG_THRESHOLD - consecutiveWrong} more miss
+            {CONSECUTIVE_WRONG_THRESHOLD - consecutiveWrong > 1 ? 'es' : ''} will step difficulty down
+          </span>
         </Motion.div>
       )}
 
-      {/* Question card */}
       <AnimatePresence mode="wait">
-        <Motion.div key={currentIndex} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+        <Motion.div
+          key={currentIndex}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+        >
           <h3 className="font-heading text-xl font-bold leading-8 text-[var(--text-primary)] sm:text-2xl sm:leading-10">
             {currentQuestion.question}
           </h3>
 
-          <div className="mt-5 space-y-3">
+          <div role="radiogroup" aria-label="Answer options" className="mt-5 space-y-2.5">
             {currentQuestion.options.map((option, index) => {
-              let stateStyles = 'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]';
+              const isSelected = selectedOption === index;
+              const isCorrectChoice = index === currentQuestion.correctIndex;
+              let stateStyles =
+                'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)]';
 
               if (isAnswered) {
-                if (index === currentQuestion.correctIndex) {
-                  stateStyles = 'border-[rgba(24,128,56,0.3)] bg-[rgba(24,128,56,0.08)] text-[var(--success)]';
-                } else if (index === selectedOption) {
-                  stateStyles = 'border-[rgba(217,48,37,0.3)] bg-[rgba(217,48,37,0.08)] text-[var(--danger)]';
+                if (isCorrectChoice) {
+                  stateStyles =
+                    'border-[rgba(36,138,61,0.35)] bg-[var(--success-soft)] text-[var(--text-primary)]';
+                } else if (isSelected) {
+                  stateStyles =
+                    'border-[rgba(215,0,21,0.3)] bg-[var(--danger-soft)] text-[var(--danger)]';
                 } else {
-                  stateStyles = 'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] opacity-60';
+                  stateStyles = 'border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] opacity-65';
                 }
               }
 
               return (
-                <Motion.button
+                <button
                   key={index}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   onClick={() => handleOptionClick(index)}
                   disabled={isAnswered}
-                  whileHover={!isAnswered ? { scale: 1.02 } : {}}
-                  whileTap={!isAnswered ? { scale: 0.98 } : {}}
-                  className={`w-full min-h-[44px] rounded-2xl border px-4 py-3 text-left transition-mindflow sm:py-4 ${stateStyles}`}
+                  className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:py-3.5 ${stateStyles}`}
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-medium">{option}</span>
-                    {isAnswered && index === currentQuestion.correctIndex && <Check className="text-[var(--success)]" size={18} />}
-                    {isAnswered && index === selectedOption && index !== currentQuestion.correctIndex && (
-                      <X className="text-[var(--danger)]" size={18} />
-                    )}
+                  <div className="flex items-start gap-3">
+                    <kbd className="kbd-chip mt-0.5 flex-shrink-0">{index + 1}</kbd>
+                    <span className="text-sm font-medium leading-6 sm:text-base">{option}</span>
                   </div>
-                </Motion.button>
+                  {isAnswered && isCorrectChoice && (
+                    <Check className="flex-shrink-0 text-[var(--success)]" size={18} />
+                  )}
+                  {isAnswered && isSelected && !isCorrectChoice && (
+                    <X className="flex-shrink-0 text-[var(--danger)]" size={18} />
+                  )}
+                </button>
               );
             })}
           </div>
 
           {isAnswered && currentQuestion.explanation && (
-            <Motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mt-5 rounded-2xl bg-[var(--bg-elevated)] p-4">
+            <Motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-5 rounded-2xl bg-[var(--bg-elevated)] p-4"
+            >
               <p className="text-sm leading-7 text-[var(--text-secondary)]">
-                <span className="font-semibold text-[var(--text-primary)]">Explanation:</span> {currentQuestion.explanation}
+                <span className="font-semibold text-[var(--text-primary)]">Explanation: </span>
+                {currentQuestion.explanation}
               </p>
             </Motion.div>
           )}
@@ -420,12 +554,17 @@ const AdaptiveQuiz = () => {
       </AnimatePresence>
 
       {isAnswered && (
-        <Motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end">
-          <Motion.button 
-            onClick={nextQuestion} 
+        <Motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex justify-end"
+        >
+          <Motion.button
+            type="button"
+            onClick={nextQuestion}
             className="primary-button w-full justify-center px-6 sm:w-auto"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
           >
             {currentIndex < questions.length - 1 ? 'Next question' : 'See results'}
             <ArrowRight size={18} />

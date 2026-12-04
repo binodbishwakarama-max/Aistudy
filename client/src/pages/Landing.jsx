@@ -41,41 +41,41 @@ const TESTIMONIALS = [
 const FEATURES = [
   {
     icon: FileText,
-    title: "Document Parsing Engine",
-    desc: "Extracts key concepts, definitions, and equations from lecture PDFs, slides, and raw text outlines.",
+    title: "Notes & PDFs to flashcards",
+    desc: "Extracts key concepts, definitions, and examples from lecture PDFs, slides, and pasted notes.",
   },
   {
     icon: Layers,
-    title: "Leitner Spaced Repetition",
-    desc: "Schedules review sessions right before memory decay occurs according to the Ebbinghaus curve.",
+    title: "Spaced review scheduling",
+    desc: "Brings cards back right before memory fades so you review what needs work, not what you already know.",
   },
   {
     icon: Zap,
-    title: "Adaptive Assessment Engine",
-    desc: "Quiz questions dynamically adjust difficulty (Foundational → Balanced → Advanced) based on topic mastery.",
+    title: "Adaptive practice quizzes",
+    desc: "Multiple-choice checks adjust difficulty based on your weak topics and explain every answer.",
   },
   {
     icon: BarChart3,
-    title: "Habit Heatmap & Analytics",
-    desc: "Track your 84-day study habit streak, daily card velocity, and mastery breakdown in a clean desk view.",
+    title: "Clear study momentum",
+    desc: "Track daily consistency, card mastery, and quiz accuracy in one calm workspace.",
   },
 ];
 
 const STEPS = [
   {
     step: "01",
-    title: "Import Lecture Source",
-    desc: "Upload lecture PDFs, slides, or paste outline text. No manual card writing required.",
+    title: "Upload a PDF or paste notes",
+    desc: "Add lecture slides, readings, or a DSU Hub subject outline—no manual card formatting needed.",
   },
   {
     step: "02",
-    title: "Synthesize Study Deck",
-    desc: "MindFlow structures active recall flashcards and distractor-tested multiple choice items.",
+    title: "Generate cards & a quiz",
+    desc: "MindFlow builds ~15 flashcards with source quotes and lets you follow up with practice questions.",
   },
   {
     step: "03",
-    title: "Execute Spaced Review",
-    desc: "Review due cards daily via keyboard hotkeys (`Space`, `1-4`) with Web Audio haptics.",
+    title: "Return for due reviews",
+    desc: "Rate recall with Space & 1–4 hotkeys or taps; weak cards come back tomorrow while strong ones space out.",
   },
 ];
 
@@ -115,26 +115,29 @@ const Landing = () => {
               </span>
             </Link>
 
-            <nav className="hidden items-center gap-8 md:flex">
+            <nav className="hidden items-center gap-8 md:flex" aria-label="Landing navigation">
               <Link to="/dsu-hub" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                 DSU Hub
               </Link>
               <a href="#simulator" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
-                Memory Model
+                How spacing works
               </a>
               <a href="#features" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
-                Architecture
+                Features
               </a>
               <a href="#how" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                 Workflow
               </a>
               <a href="#testimonials" className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
-                Reviews
+                Students
               </a>
             </nav>
 
-            <div className="flex items-center gap-3">
-              <Link to="/login" className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-3 py-2">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Link to="/dsu-hub" className="inline-flex min-h-[44px] items-center px-2.5 text-xs font-semibold text-[var(--accent)] hover:underline md:hidden">
+                DSU Hub
+              </Link>
+              <Link to="/login" className="inline-flex min-h-[44px] items-center px-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:px-3">
                 Sign In
               </Link>
               <Motion.div whileTap={{ scale: 0.97 }}>
@@ -165,7 +168,7 @@ const Landing = () => {
 
               {/* Subheadline */}
               <p className="max-w-xl text-sm text-[var(--text-secondary)] sm:text-base md:text-lg leading-relaxed">
-                Import lecture slides, PDFs, or raw outlines. MindFlow parses section hierarchies, synthesizes active recall flashcard pairs, and builds Leitner SRS review queues.
+                Upload lecture slides, PDFs, or pasted notes. MindFlow builds active-recall flashcards, checks weak spots with quizzes, and schedules due reviews.
               </p>
 
               {/* Action Buttons */}
@@ -181,6 +184,12 @@ const Landing = () => {
                   </Button>
                 </Motion.div>
               </div>
+              <p className="text-xs text-[var(--text-muted)]">
+                Studying DSU engineering exams?{' '}
+                <Link to="/dsu-hub" className="font-semibold text-[var(--accent)] hover:underline">
+                  Browse free DSU Hub PYQs &amp; syllabus notes →
+                </Link>
+              </p>
             </Motion.div>
 
             {/* Hero Right Column — Interactive Product Showcase */}
@@ -230,12 +239,11 @@ const Landing = () => {
               return (
                 <Motion.div
                   key={feat.title}
-                  initial={{ opacity: 0, y: 16 }}
+                  initial={{ opacity: 0, y: 12 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
-                  transition={{ type: 'spring', bounce: 0, duration: 0.4, delay: index * 0.08 }}
-                  whileHover={{ y: -4 }}
-                  className="rounded-[20px] border border-[var(--border)] bg-white p-6 space-y-4 shadow-sm transition-all hover:shadow-md"
+                  transition={{ type: 'spring', bounce: 0, duration: 0.35, delay: index * 0.06 }}
+                  className="rounded-[20px] border border-[var(--border)] bg-white p-6 space-y-4 shadow-[var(--shadow-soft)] transition-colors hover:border-[var(--border-strong)]"
                 >
                   <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--text-primary)]">
                     <Icon size={20} />
@@ -329,28 +337,30 @@ const Landing = () => {
             <div className="mt-8 flex items-center justify-center gap-3">
               <Motion.button
                 type="button"
+                aria-label="Previous student review"
                 whileTap={{ scale: 0.9 }}
                 onClick={() => {
                   setCurrentTestimonial((p) => (p + TESTIMONIALS.length - 1) % TESTIMONIALS.length);
                   playSound('click');
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={18} />
               </Motion.button>
               <span className="font-mono text-xs text-[var(--text-muted)]">
                 {currentTestimonial + 1} / {TESTIMONIALS.length}
               </span>
               <Motion.button
                 type="button"
+                aria-label="Next student review"
                 whileTap={{ scale: 0.9 }}
                 onClick={() => {
                   setCurrentTestimonial((p) => (p + 1) % TESTIMONIALS.length);
                   playSound('click');
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={18} />
               </Motion.button>
             </div>
           </div>
@@ -376,7 +386,7 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* 8. Tier 1 Apple-Grade Footer */}
+      {/* 8. Footer */}
       <footer className="border-t border-[var(--border)] bg-white py-12 text-xs text-[var(--text-muted)]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-8 sm:grid-cols-2 md:grid-cols-4 mb-12 text-left">
@@ -388,7 +398,7 @@ const Landing = () => {
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                The spaced repetition engine for master-level studying. Built with pure Web Audio synthesis & Leitner algorithms.
+                Focused flashcards, practice quizzes, and spaced review queues built for real coursework and exam prep.
               </p>
             </div>
 
@@ -398,9 +408,9 @@ const Landing = () => {
               </div>
               <ul className="space-y-1.5">
                 <li><Link to="/dsu-hub" className="hover:text-[var(--text-primary)] transition-colors">DSU Hub (PYQs &amp; Notes)</Link></li>
-                <li><a href="#simulator" className="hover:text-[var(--text-primary)] transition-colors">Ebbinghaus Memory Simulator</a></li>
-                <li><a href="#features" className="hover:text-[var(--text-primary)] transition-colors">Neural RAG Search</a></li>
-                <li><a href="#how" className="hover:text-[var(--text-primary)] transition-colors">SM-2 Spaced Algorithm</a></li>
+                <li><a href="#simulator" className="hover:text-[var(--text-primary)] transition-colors">Retention Curve</a></li>
+                <li><a href="#features" className="hover:text-[var(--text-primary)] transition-colors">Concept Search</a></li>
+                <li><a href="#how" className="hover:text-[var(--text-primary)] transition-colors">Spaced Review Flow</a></li>
               </ul>
             </div>
 
@@ -409,9 +419,9 @@ const Landing = () => {
                 Study Modes
               </div>
               <ul className="space-y-1.5">
-                <li><Link to="/demo/flashcards" className="hover:text-[var(--text-primary)] transition-colors">Leitner Flashcards</Link></li>
-                <li><Link to="/demo/quizzes" className="hover:text-[var(--text-primary)] transition-colors">Multiple Choice Quiz</Link></li>
-                <li><Link to="/upload" className="hover:text-[var(--text-primary)] transition-colors">PDF Note Parser</Link></li>
+                <li><Link to="/demo/flashcards" className="hover:text-[var(--text-primary)] transition-colors">Demo Flashcards</Link></li>
+                <li><Link to="/demo/quizzes" className="hover:text-[var(--text-primary)] transition-colors">Demo Quiz</Link></li>
+                <li><Link to="/upload" className="hover:text-[var(--text-primary)] transition-colors">Upload PDF or Notes</Link></li>
               </ul>
             </div>
 
@@ -421,15 +431,15 @@ const Landing = () => {
               </div>
               <ul className="space-y-1.5">
                 <li><Link to="/login" className="hover:text-[var(--text-primary)] transition-colors">Sign In</Link></li>
-                <li><Link to="/register" className="hover:text-[var(--text-primary)] transition-colors">Register Account</Link></li>
-                <li><Link to="/settings" className="hover:text-[var(--text-primary)] transition-colors">Sound Preferences</Link></li>
+                <li><Link to="/register" className="hover:text-[var(--text-primary)] transition-colors">Create Account</Link></li>
+                <li><Link to="/settings" className="hover:text-[var(--text-primary)] transition-colors">Workspace Settings</Link></li>
               </ul>
             </div>
           </div>
 
           <div className="border-t border-[var(--border)] pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
-              © {new Date().getFullYear()} MindFlow Inc. All rights reserved. Built for master-level learning.
+              © {new Date().getFullYear()} MindFlow. Built for focused studying.
             </div>
             <div className="flex items-center gap-4 font-mono">
               <Link to="/privacy" className="hover:text-[var(--text-primary)] transition-colors">Privacy Policy</Link>
